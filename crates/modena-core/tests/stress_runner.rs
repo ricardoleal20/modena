@@ -455,6 +455,16 @@ fn assert_invalid_pressure_spelling(pressure: &str) {
         fs::metadata(dir.path().join(pressure)).unwrap_err().kind(),
         std::io::ErrorKind::NotADirectory
     );
+    // A create-open and a metadata lookup can report different errors for a trailing slash.
+    let expected = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.path().join(pressure))
+        .expect_err("native open accepted invalid pressure path");
+    let expected_errno = expected
+        .raw_os_error()
+        .expect("native open returned no errno");
     let result = Simulation::from_config(&cfg, dir.path());
     assert_eq!(
         fs::read(&saved).unwrap(),
@@ -462,8 +472,17 @@ fn assert_invalid_pressure_spelling(pressure: &str) {
         "truncated through {pressure}"
     );
     assert_eq!(fs::read(&marker).unwrap(), b"regular intermediate file");
-    assert!(
-        matches!(result,Err(modena_core::ModenaError::Io(e)) if e.kind()==std::io::ErrorKind::NotADirectory)
+    let actual = match result {
+        Err(modena_core::ModenaError::Io(error)) => error,
+        Err(error) => {
+            panic!("opening {pressure:?}: expected I/O error {expected:?}, got {error:?}")
+        }
+        Ok(_) => panic!("opening {pressure:?}: expected I/O error {expected:?}, got success"),
+    };
+    assert_eq!(
+        (actual.kind(), actual.raw_os_error()),
+        (expected.kind(), Some(expected_errno)),
+        "opening {pressure:?}: expected {expected:?}, got {actual:?}"
     );
     assert!(!dir.path().join("legacy.csv").exists());
 }

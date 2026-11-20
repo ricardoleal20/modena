@@ -24,6 +24,15 @@ class BehavioralControls(unittest.TestCase):
         self.addCleanup(self.fixture.doCleanups)
         self.out, self.x = self.fixture.out, self.fixture.x
 
+    def use_synthetic_report_mesh(self):
+        mesh = self.out / "inputs" / "synthetic-mesh.json"
+        fine = {"mesh": [32, 32, 32], "max_component_error": 1e-4,
+                "max_translation_change": 5e-5}
+        campaign.dump(mesh, {"cases": [{"fixture": "synthetic-report", "rows": [fine]}]})
+        binding = patch.object(campaign, "MESH", mesh)
+        binding.start()
+        self.addCleanup(binding.stop)
+
     def test_cached_pass_cannot_survive_lost_raw_data(self):
         self.fixture.seal()
         runner=ref.Campaign(self.out,self.x,{"fixtures":[]})
@@ -144,6 +153,7 @@ class BehavioralControls(unittest.TestCase):
 
     def test_failed_and_unknown_producers_in_shared_report_and_blocked_family(self):
         # Use hand-written receipts, with metadata/build admission stubbed only for this control.
+        self.use_synthetic_report_mesh()
         self.x["expected_gate_families"]["downstream"]=["blocked"]
         self.x["family_inputs"]["downstream"]={"producers":[],"families":["primary"]}
         (self.out/"external-epoch.json").write_text(json.dumps(self.x))
@@ -178,6 +188,8 @@ class BehavioralControls(unittest.TestCase):
                     campaign.report(self.out)
                 report=max((self.out/"reports").iterdir())
                 gates={g["name"]:g for g in campaign.load(report/"gate-ledger.json")["gates"]}
+                mesh = gates["historical_spme_synthetic-report"]
+                self.assertEqual((mesh["observed"], mesh["status"]), ([1e-4, 5e-5], "Passed"))
                 self.assertEqual(gates["execution_probe"]["status"],status)
                 self.assertEqual(gates["one"]["status"],status)
                 self.assertEqual(gates["blocked"]["status"],"Pending")
@@ -197,6 +209,7 @@ class BehavioralControls(unittest.TestCase):
         self.assertFalse((self.out/"jobs/next").exists())
 
     def test_final_report_rejects_unbound_and_forged_empty_failed_rows(self):
+        self.use_synthetic_report_mesh()
         self.fixture.seal()
         runner=ref.Campaign(self.out,self.x,{"fixtures":[]})
         self.assertEqual(runner.family("primary",{},lambda:[campaign.gate("one",[0.],[0.],[0.])]),"Passed")

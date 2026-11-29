@@ -8,11 +8,11 @@ use modena_core::{
     lattice::water_lattice,
     neighbor::{NeighborList, PairScale},
     potential::{LennardJones, LjTypeParams, MixingRule},
-    spme::{SpmeForceModel, mesh_for_box},
+    spme::{mesh_for_box, SpmeForceModel},
     system::System,
     units::UnitFactors,
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 const WATERS: usize = 64;
 const CUTOFF: f64 = 5.5;

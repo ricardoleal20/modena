@@ -17,7 +17,7 @@ use modena_core::{
     system::{SimBox, System},
     vec3::Vec3,
 };
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 const WATERS: usize = 4;
 const CUTOFF: f64 = 2.0;

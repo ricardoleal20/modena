@@ -373,6 +373,8 @@ fn assert_history_rejected(good: &StressCheckpoint, bad: &StressCheckpoint) {
     let original = std::fs::read_to_string(&path).unwrap();
     let mut wire: serde_json::Value =
         serde_json::from_str(original.split_once('\n').unwrap().1).unwrap();
+    wire["mechanical"]["continuation"] =
+        serde_json::to_value(&bad.mechanical.continuation).unwrap();
     wire["stress"] = serde_json::to_value(&bad.stress).unwrap();
     let corrupt = dir.path().join("corrupt.chk");
     std::fs::write(&corrupt, format!("MODENA_RESTART 3\n{wire}\n")).unwrap();
@@ -382,6 +384,38 @@ fn assert_history_rejected(good: &StressCheckpoint, bad: &StressCheckpoint) {
     let preserved = std::fs::read_to_string(path).unwrap() == original;
     assert!(load_rejected && save_rejected && preserved,
         "load rejected={load_rejected}, save rejected={save_rejected}, original preserved={preserved}");
+}
+
+#[test]
+fn unstaged_vv_checkpoint_rejects_a_declared_bond() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = rotor_config(dir.path(), 1, None);
+    let declared_bond = serde_json::to_value(config.constraints.take().unwrap()).unwrap();
+    config.integrator =
+        serde_json::from_value(serde_json::json!({"type":"velocity_verlet","dt":0.003})).unwrap();
+    let mut sim = Simulation::from_config_without_outputs(&config, dir.path()).unwrap();
+    sim.run().unwrap();
+    let path = dir.path().join("unstaged.chk");
+    sim.write_checkpoint(&path).unwrap();
+    let good = load_with_stress(path).unwrap();
+    assert!(good.stress.as_ref().unwrap().last_stages.is_empty());
+    assert_eq!(
+        good.mechanical
+            .continuation
+            .as_ref()
+            .unwrap()
+            .constraint_count,
+        0
+    );
+
+    let mut bad = good.clone();
+    bad.mechanical
+        .continuation
+        .as_mut()
+        .unwrap()
+        .physical_signature["constraints"] = declared_bond.clone();
+    bad.stress.as_mut().unwrap().physical_signature["constraints"] = declared_bond;
+    assert_history_rejected(&good, &bad);
 }
 
 #[test]

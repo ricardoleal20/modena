@@ -285,6 +285,7 @@ fn validate_stress(cp: &Checkpoint, s: &RestartStress) -> Result<()> {
             "step, timestep or estimator physical signature mismatch",
         ));
     }
+    let constraint_pairs = checkpoint_constraint_pairs(state)?;
     let end = &s.endpoint;
     // NHC has no staged estimator. An accepted box move still refreshes the
     // full conservative cache, while its legacy endpoint remains unavailable.
@@ -366,7 +367,7 @@ fn validate_stress(cp: &Checkpoint, s: &RestartStress) -> Result<()> {
         &interval.total,
         interval.scalar,
     )?;
-    validate_history(s, state, interval)
+    validate_history(s, state, interval, &constraint_pairs)
 }
 
 fn check_missing_provenance(model: &TensorAvailability) -> Result<()> {
@@ -401,6 +402,7 @@ fn validate_history(
     s: &RestartStress,
     state: &ContinuationState,
     interval: &IntervalPressure,
+    constraint_pairs: &[(usize, usize)],
 ) -> Result<()> {
     use ProjectionStage::*;
     let signature = &state.physical_signature;
@@ -486,10 +488,9 @@ fn validate_history(
                 && b.reaction_moment == o.tensor_impulse =>
         {
             if state.constraint_count > 0 {
-                let edges = checkpoint_constraint_pairs(state)?;
                 o.check_atom_impulses(
                     state.masses.len(),
-                    |k| edges[k],
+                    |k| constraint_pairs[k],
                     |i, axis| b.reaction[i].0[axis],
                 )
                 .map_err(|e| invalid_stress(&format!("OU bath reaction: {e}")))?;
@@ -529,7 +530,7 @@ fn checkpoint_constraint_pairs(state: &ContinuationState) -> Result<Vec<(usize, 
             .iter()
             .any(|&(i, j)| i == j || i >= state.masses.len() || j >= state.masses.len())
     {
-        return Err(invalid_stress("OU bath constraint topology mismatch"));
+        return Err(invalid_stress("constraint topology mismatch"));
     }
     Ok(pairs)
 }

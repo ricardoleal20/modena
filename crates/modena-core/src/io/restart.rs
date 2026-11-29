@@ -285,6 +285,7 @@ fn validate_stress(cp: &Checkpoint, s: &RestartStress) -> Result<()> {
             "step, timestep or estimator physical signature mismatch",
         ));
     }
+    let constraint_pairs = checkpoint_constraint_pairs(state)?;
     let end = &s.endpoint;
     // NHC has no staged estimator. An accepted box move still refreshes the
     // full conservative cache, while its legacy endpoint remains unavailable.
@@ -366,7 +367,7 @@ fn validate_stress(cp: &Checkpoint, s: &RestartStress) -> Result<()> {
         &interval.total,
         interval.scalar,
     )?;
-    validate_history(s, state, interval)
+    validate_history(s, state, interval, &constraint_pairs)
 }
 
 fn check_missing_provenance(model: &TensorAvailability) -> Result<()> {
@@ -401,6 +402,7 @@ fn validate_history(
     s: &RestartStress,
     state: &ContinuationState,
     interval: &IntervalPressure,
+    constraint_pairs: &[(usize, usize)],
 ) -> Result<()> {
     use ProjectionStage::*;
     let signature = &state.physical_signature;
@@ -486,10 +488,9 @@ fn validate_history(
                 && b.reaction_moment == o.tensor_impulse =>
         {
             if state.constraint_count > 0 {
-                let edges = checkpoint_constraint_pairs(state)?;
                 o.check_atom_impulses(
                     state.masses.len(),
-                    |k| edges[k],
+                    |k| constraint_pairs[k],
                     |i, axis| b.reaction[i].0[axis],
                 )
                 .map_err(|e| invalid_stress(&format!("OU bath reaction: {e}")))?;
@@ -501,35 +502,85 @@ fn validate_history(
     }
 }
 
-/// Mechanical v2 identity stores explicit loose bonds and an optional
-/// (water count, OH length, HOH angle) tuple for the generated O,H,H triples.
+/// Recover the signed edge order used by the constraint impulse ledger.
 fn checkpoint_constraint_pairs(state: &ContinuationState) -> Result<Vec<(usize, usize)>> {
     use crate::constraint_stress::water_pairs;
+    use crate::constraints::{Constraint, Constraints, RigidWater};
     use crate::io::input::ConstraintsSpec;
+    use std::collections::HashSet;
+
     let signature = &state.physical_signature;
-    let explicit: Option<ConstraintsSpec> =
-        serde_json::from_value(signature["constraints"].clone())
-            .map_err(|_| invalid_stress("invalid constraint specification"))?;
-    let water: Option<(usize, f64, f64)> =
-        serde_json::from_value(signature["water_geometry"].clone())
-            .map_err(|_| invalid_stress("invalid generated water specification"))?;
-    let mut pairs: Vec<_> = explicit
-        .into_iter()
-        .flat_map(|c| c.bonds)
-        .map(|bond| (bond.atoms[0], bond.atoms[1]))
-        .collect();
-    if let Some((waters, _, _)) = water {
-        if waters.checked_mul(3) != Some(state.masses.len()) {
-            return Err(invalid_stress("generated water atom count mismatch"));
-        }
-        pairs.extend((0..waters).flat_map(|w| water_pairs(3 * w)));
-    }
-    if pairs.len() != state.constraint_count
-        || pairs
-            .iter()
-            .any(|&(i, j)| i == j || i >= state.masses.len() || j >= state.masses.len())
+    let configured = &signature["constraints"];
+    let n = state.masses.len();
+    // Early low-level v3 writers serialized core Constraints directly, with
+    // explicit water offsets. The runner uses ConstraintsSpec and a tuple for
+    // generated O,H,H triples starting at atom zero.
+    let constraints: Constraints = if signature.get("schema").is_none()
+        && signature["water_geometry"].is_null()
+        && configured.get("waters").is_some()
     {
-        return Err(invalid_stress("OU bath constraint topology mismatch"));
+        serde_json::from_value(configured.clone())
+            .map_err(|_| invalid_stress("invalid legacy constraint specification"))?
+    } else {
+        let explicit: Option<ConstraintsSpec> = serde_json::from_value(configured.clone())
+            .map_err(|_| invalid_stress("invalid constraint specification"))?;
+        let water: Option<(usize, f64, f64)> =
+            serde_json::from_value(signature["water_geometry"].clone())
+                .map_err(|_| invalid_stress("invalid generated water specification"))?;
+        let bonds = explicit
+            .into_iter()
+            .flat_map(|c| c.bonds)
+            .map(|bond| Constraint {
+                i: bond.atoms[0],
+                j: bond.atoms[1],
+                d: bond.length,
+            })
+            .collect();
+        let mut constraints = Constraints {
+            bonds,
+            waters: Vec::new(),
+        };
+        if let Some((waters, d_oh, angle)) = water {
+            if waters.checked_mul(3) != Some(n) {
+                return Err(invalid_stress("generated water atom count mismatch"));
+            }
+            let d_hh = 2.0 * d_oh * (angle.to_radians() * 0.5).sin();
+            constraints.waters.extend((0..waters).map(|i| RigidWater {
+                first: 3 * i,
+                d_oh,
+                d_hh,
+            }));
+        }
+        constraints
+    };
+    constraints
+        .validate_parameters()
+        .map_err(|_| invalid_stress("invalid constraint geometry parameters"))?;
+    if constraints.count() != state.constraint_count
+        || constraints
+            .waters
+            .iter()
+            .any(|water| water.first.checked_add(2).is_none_or(|i| i >= n))
+    {
+        return Err(invalid_stress("constraint topology mismatch"));
+    }
+    let pairs: Vec<_> = constraints
+        .bonds
+        .iter()
+        .map(|bond| (bond.i, bond.j))
+        .chain(
+            constraints
+                .waters
+                .iter()
+                .flat_map(|water| water_pairs(water.first)),
+        )
+        .collect();
+    let mut unique = HashSet::with_capacity(pairs.len());
+    if pairs
+        .iter()
+        .any(|&(i, j)| i >= n || j >= n || !unique.insert((i.min(j), i.max(j))))
+    {
+        return Err(invalid_stress("constraint topology mismatch"));
     }
     Ok(pairs)
 }

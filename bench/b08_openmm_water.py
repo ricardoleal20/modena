@@ -71,7 +71,16 @@ def build_reference(cell_angstrom, n_waters, cutoff_angstrom, kappa_inv_angstrom
     return system
 
 
-def evaluate_snapshot(cell_angstrom, positions_angstrom, cutoff_angstrom, kappa_inv_angstrom, mesh):
+def reference_context(system, integrator, platform_name):
+    import openmm as mm
+
+    platform = mm.Platform.getPlatformByName(platform_name)
+    properties = {"Threads": "1", "DeterministicForces": "true"} if platform_name == "CPU" else {}
+    return mm.Context(system, integrator, platform, properties)
+
+
+def evaluate_snapshot(cell_angstrom, positions_angstrom, cutoff_angstrom, kappa_inv_angstrom, mesh,
+                      platform_name="Reference"):
     """Evaluate raw potential energy and forces in kcal/mol and kcal/mol/Å."""
     import openmm as mm
     from openmm import unit
@@ -85,8 +94,7 @@ def evaluate_snapshot(cell_angstrom, positions_angstrom, cutoff_angstrom, kappa_
         cell_angstrom, len(positions_angstrom) // 3, cutoff_angstrom, kappa_inv_angstrom, mesh,
     )
     integrator = mm.VerletIntegrator(0.001)
-    platform = mm.Platform.getPlatformByName("Reference")
-    context = mm.Context(system, integrator, platform)
+    context = reference_context(system, integrator, platform_name)
     context.setPositions(unit.Quantity(positions_angstrom, unit.angstrom))
     energy_unit = unit.kilocalorie_per_mole
     force_unit = energy_unit / unit.angstrom
@@ -101,7 +109,7 @@ def evaluate_snapshot(cell_angstrom, positions_angstrom, cutoff_angstrom, kappa_
         }
     return {
         "openmm_version": mm.Platform.getOpenMMVersion(),
-        "platform": platform.getName(),
+        "platform": context.getPlatform().getName(),
         "cell_angstrom": cell_angstrom,
         "cutoff_angstrom": cutoff_angstrom,
         "kappa_inv_angstrom": kappa_inv_angstrom,

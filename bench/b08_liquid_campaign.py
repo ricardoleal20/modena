@@ -2,7 +2,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 import hashlib
 import json
 import math
@@ -15,13 +15,9 @@ import sys
 import numpy as np
 
 from b08_analyze_ideal import effective_sample_size
-from b08_liquid_pilot import MASS_DENSITY_NUMERATOR, Protocol, WATERS, run_native, run_openmm
+from b08_liquid_pilot import MASS_DENSITY_NUMERATOR, Protocol, WATERS, maximum_bond_error, run_native, run_openmm
 
 TIMESTEPS_PS = (0.0005, 0.00025)
-SEEDS = (611, 612, 613, 614)
-BURN_PS = 5.0
-PRODUCTION_PS = 15.0
-MOVE_PS = 0.01
 SAMPLE_PS = 0.05
 RDF_EDGES = np.linspace(0.0, 5.4, 109)
 RDF_CENTERS = (RDF_EDGES[:-1] + RDF_EDGES[1:]) / 2
@@ -30,12 +26,27 @@ PAIR_I, PAIR_J = np.triu_indices(WATERS, k=1)
 LIMITS = {"density_g_cm3": 0.03, "coordination": 0.25, "rdf_rms": 0.15}
 
 
-def registered_protocol(dt, seed, short=False):
-    duration = 0.1 if short else BURN_PS + PRODUCTION_PS
+@dataclass(frozen=True)
+class Campaign:
+    burn_ps: float
+    production_ps: float
+    move_ps: float
+    seeds: tuple[int, ...]
+    parallel_cases: int
+
+
+CAMPAIGNS = {
+    "baseline": Campaign(5.0, 15.0, 0.01, (611, 612, 613, 614), 2),
+    "extended": Campaign(10.0, 50.0, 0.005, (715, 716, 717, 718), 3),
+}
+
+
+def registered_protocol(dt, seed, short, campaign, platform):
+    duration = 0.1 if short else campaign.burn_ps + campaign.production_ps
     return Protocol(
         dt_ps=dt, seed=seed, steps=round(duration / dt),
-        move_every=round(MOVE_PS / dt), sample_every=round(SAMPLE_PS / dt),
-        kspace_cutoff=5.0, native_timeout_seconds=10_800,
+        move_every=round(campaign.move_ps / dt), sample_every=round(SAMPLE_PS / dt),
+        kspace_cutoff=5.0, native_timeout_seconds=10_800, openmm_platform=platform,
     )
 
 
@@ -61,17 +72,20 @@ def run_pair(binary, directory, cfg):
     directory.mkdir()
     frames, native_volumes, native_wall, native_bonds = run_native(binary, directory, cfg)
     volumes, coordinates, reference_bonds = run_openmm(frames[0], native_volumes[0], cfg)
+    reference_positions = 10 * coordinates
     np.savez_compressed(
         directory / "samples.npz",
         step=list(native_volumes),
         modena_volume=list(native_volumes.values()),
         modena_oxygen=np.asarray(frames)[:, ::3, :],
         openmm_volume=volumes,
-        openmm_oxygen=10 * np.asarray(coordinates),
+        openmm_oxygen=reference_positions[:, :, 0, :],
+        openmm_positions=reference_positions,
     )
     record = {
         "settings": asdict(cfg),
         "maximum_bond_error_angstrom": {"modena": native_bonds, "openmm": reference_bonds},
+        "openmm_positions_archived": True,
         "native_wall_seconds": native_wall,
     }
     (directory / "pair.json").write_text(json.dumps(record, indent=2, allow_nan=False))
@@ -110,23 +124,41 @@ def compare(left, right):
     return result
 
 
-def analyze(directory):
+def verify_reference_bonds(data, pair):
+    if "openmm_positions" not in data and not pair.get("openmm_positions_archived", False):
+        return
+    positions = data["openmm_positions"]
+    volumes = data["openmm_volume"]
+    if (positions.shape != (len(data["step"]), WATERS, 3, 3)
+            or not np.array_equal(positions[:, :, 0, :], data["openmm_oxygen"])):
+        raise ValueError("archived reference atoms and oxygen samples differ")
+    maximum = max(maximum_bond_error(frame, math.cbrt(volume))
+                  for frame, volume in zip(positions, volumes, strict=True))
+    if maximum > 1e-6 or not math.isclose(maximum, pair["maximum_bond_error_angstrom"]["openmm"],
+                                         rel_tol=0.0, abs_tol=1e-12):
+        raise ValueError("archived OpenMM bond error differs from the run record")
+
+
+def analyze(directory, campaign):
     cells = {}
     estimates = {}
     stationarity = {}
     for dt in TIMESTEPS_PS:
         timestep = f"dt-{dt:g}"
         cells[timestep] = {"modena": [], "openmm": []}
-        for seed in SEEDS:
+        for seed in campaign.seeds:
             case = directory / timestep / str(seed)
             pair = json.loads((case / "pair.json").read_text())
-            if max(pair["maximum_bond_error_angstrom"].values()) > 1e-6:
+            bond_errors = pair["maximum_bond_error_angstrom"]
+            if set(bond_errors) != {"modena", "openmm"} or not all(0.0 <= error <= 1e-6
+                                                                for error in bond_errors.values()):
                 raise ValueError(f"bond tolerance exceeded in {case}")
             with np.load(case / "samples.npz") as data:
+                verify_reference_bonds(data, pair)
                 steps = data["step"]
-                first = round(BURN_PS / dt)
+                first = round(campaign.burn_ps / dt)
                 kept = steps >= first
-                assert np.count_nonzero(kept) == round(PRODUCTION_PS / SAMPLE_PS) + 1
+                assert np.count_nonzero(kept) == round(campaign.production_ps / SAMPLE_PS) + 1
                 for engine in ("modena", "openmm"):
                     obs = observables(data[f"{engine}_oxygen"][kept], data[f"{engine}_volume"][kept])
                     summary = {name: np.mean(values, axis=0) for name, values in obs.items()}
@@ -175,21 +207,24 @@ def analyze(directory):
     }
 
 
-def launch(binary, directory, short):
+def launch(binary, directory, short, profile, platform):
     import openmm
 
     directory.mkdir()
+    campaign = CAMPAIGNS[profile]
     dts = TIMESTEPS_PS[:1] if short else TIMESTEPS_PS
-    seeds = SEEDS[:1] if short else SEEDS
+    seeds = campaign.seeds[:1] if short else campaign.seeds
     cases = [(dt, seed, directory / f"dt-{dt:g}" / str(seed)) for dt in dts for seed in seeds]
     with binary.open("rb") as stream:
         binary_sha = hashlib.file_digest(stream, "sha256").hexdigest()
     manifest = {
-        "preflight_only": short, "burn_ps": BURN_PS, "production_ps": PRODUCTION_PS,
-        "move_ps": MOVE_PS, "sample_ps": SAMPLE_PS, "limits": LIMITS,
+        "preflight_only": short, "profile": profile, "burn_ps": campaign.burn_ps,
+        "production_ps": campaign.production_ps, "move_ps": campaign.move_ps,
+        "sample_ps": SAMPLE_PS, "limits": LIMITS,
         "modena_binary_sha256": binary_sha, "openmm_version": openmm.Platform.getOpenMMVersion(),
-        "numpy_version": np.__version__, "openmm_platform": "Reference", "parallel_cases": 2,
-        "rdf_edges_angstrom": RDF_EDGES.tolist(), "cases": [asdict(registered_protocol(dt, seed, short)) for dt, seed, _ in cases],
+        "numpy_version": np.__version__, "openmm_platform": platform, "parallel_cases": campaign.parallel_cases,
+        "rdf_edges_angstrom": RDF_EDGES.tolist(),
+        "cases": [asdict(registered_protocol(dt, seed, short, campaign, platform)) for dt, seed, _ in cases],
     }
     (directory / "manifest.json").write_text(json.dumps(manifest, indent=2))
 
@@ -199,19 +234,20 @@ def launch(binary, directory, short):
         with path.with_suffix(".log").open("xb") as log:
             result = subprocess.run(
                 [sys.executable, "-B", str(Path(__file__).resolve()), str(binary), str(path),
-                 "--case", str(dt), str(seed), *(["--preflight"] if short else [])],
+                 "--case", str(dt), str(seed), "--profile", profile, "--openmm-platform", platform,
+                 *(["--preflight"] if short else [])],
                 stdout=log, stderr=subprocess.STDOUT,
                 env={**os.environ, "OPENMM_CPU_THREADS": "1"},
             )
         return dt, seed, result.returncode
 
-    with ThreadPoolExecutor(max_workers=2) as executor:
+    with ThreadPoolExecutor(max_workers=campaign.parallel_cases) as executor:
         status = list(executor.map(worker, cases))
     (directory / "status.json").write_text(json.dumps(status, indent=2))
     if any(code for _, _, code in status):
         return 1
     if not short:
-        report = analyze(directory)
+        report = analyze(directory, campaign)
         (directory / "analysis.json").write_text(json.dumps(report, indent=2, allow_nan=False))
         return int(report["outcome"] != "passed")
     return 0
@@ -223,12 +259,15 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--case", nargs=2, metavar=("TIMESTEP", "SEED"))
+    parser.add_argument("--profile", choices=CAMPAIGNS, default="baseline")
+    parser.add_argument("--openmm-platform", choices=("Reference", "CPU"), default="Reference")
     args = parser.parse_args()
     binary, directory = args.binary.resolve(strict=True), args.directory.resolve()
     if args.case:
         dt, seed = float(args.case[0]), int(args.case[1])
-        return run_pair(binary, directory, registered_protocol(dt, seed, args.preflight))
-    return launch(binary, directory, args.preflight)
+        cfg = registered_protocol(dt, seed, args.preflight, CAMPAIGNS[args.profile], args.openmm_platform)
+        return run_pair(binary, directory, cfg)
+    return launch(binary, directory, args.preflight, args.profile, args.openmm_platform)
 
 
 if __name__ == "__main__":

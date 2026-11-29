@@ -125,7 +125,7 @@ def compare(left, right):
 
 
 def verify_reference_bonds(data, pair):
-    if not pair.get("openmm_positions_archived", False):
+    if "openmm_positions" not in data and not pair.get("openmm_positions_archived", False):
         return
     positions = data["openmm_positions"]
     volumes = data["openmm_volume"]

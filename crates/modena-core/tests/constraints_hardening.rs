@@ -71,3 +71,25 @@ fn settle_projects_selected_water_and_leaves_unrelated_atoms_untouched() {
     assert!(c.max_velocity_residual(&s) < 1e-12);
     assert_eq!(s.vel(0), Vec3::new(1.0, 2.0, 3.0));
 }
+
+#[test]
+fn water_validation_accepts_disjoint_unordered_triples_and_rejects_overlap() {
+    let mut system = System::new(SimBox::cubic(20.0));
+    system.resize(9);
+    let waters = [6, 0, 3]
+        .map(|first| RigidWater {
+            first,
+            d_oh: 1.0,
+            d_hh: 1.6,
+        })
+        .to_vec();
+    let mut constraints = Constraints {
+        bonds: Vec::new(),
+        waters,
+    };
+    constraints.validate(&system).unwrap();
+    constraints.waters[2].first = 2;
+    assert!(constraints.validate(&system).is_err());
+    constraints.waters[2].first = usize::MAX;
+    assert!(constraints.validate(&system).is_err());
+}

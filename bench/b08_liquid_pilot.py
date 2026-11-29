@@ -9,7 +9,7 @@ from pathlib import Path
 import subprocess
 import time
 
-from b08_openmm_water import build_reference
+from b08_openmm_water import build_reference, reference_context
 
 WATERS = 64
 TEMPERATURE = 298.15
@@ -28,6 +28,7 @@ class Protocol:
     sample_every: int = 20
     kspace_cutoff: float = 7.0
     native_timeout_seconds: int = 1800
+    openmm_platform: str = "Reference"
 
 
 def maximum_bond_error(positions, edge_angstrom):
@@ -122,7 +123,7 @@ def run_openmm(positions, volume_angstrom, cfg):
     integrator = mm.LangevinMiddleIntegrator(TEMPERATURE, FRICTION_PER_PS, cfg.dt_ps)
     integrator.setRandomNumberSeed(cfg.seed + 3000)
     integrator.setConstraintTolerance(1e-10)
-    context = mm.Context(system, integrator, mm.Platform.getPlatformByName("Reference"))
+    context = reference_context(system, integrator, cfg.openmm_platform)
     nm = 0.1 * np.asarray(positions).reshape(WATERS, 3, 3)
     edge = edge_angstrom * 0.1
     offsets = nm - nm[:, :1, :]

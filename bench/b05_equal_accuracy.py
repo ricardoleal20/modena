@@ -25,16 +25,17 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def run(binary, frozen, output):
+def run(binary, frozen, output, replicas):
     fixtures = []
+    atoms = 8 * replicas**3
     for family in ("cubic", "ortho"):
-        directory = frozen / f"{family}-2-threads-1" / "prepared" / "fixtures"
-        fixtures.extend(directory / f"{family}-64-neutral-seed-{seed}.json" for seed in (31, 59))
+        directory = frozen / f"{family}-{replicas}-threads-1" / "prepared" / "fixtures"
+        fixtures.extend(directory / f"{family}-{atoms}-neutral-seed-{seed}.json" for seed in (31, 59))
     output.mkdir()
     targets = (1e-3, 1e-4)
     write_json(output / "manifest.json", {
         "inputs": {path.name: sha(path) for path in fixtures}, "binary_sha256": sha(binary),
-        "targets": targets, "threads": 1, "reference": {"kappa_a": 6, "kcut_a": 80},
+        "targets": targets, "atoms": atoms, "threads": 1, "reference": {"kappa_a": 6, "kcut_a": 80},
         "timed_direct": {"kappa_a": 5.5, "kcut_a": 64},
         "reference_relative_rms_limit": 1e-6, "reference_other_limit": 1e-8,
     })
@@ -49,6 +50,8 @@ def run(binary, frozen, output):
         (output / f"{path.stem}.stderr").write_text(proc.stderr, encoding="utf-8")
         proc.check_returncode()
         data = json.loads(proc.stdout)
+        if data["atoms"] != atoms or data["threads"] != 1 or len(data["rows"]) != 2:
+            raise ValueError("fixture size, thread count or translation coverage differs from the plan")
         for row in data["rows"]:
             errors = row["reference_convergence"]
             references_passed &= all(value <= (1e-6 if key == "force_relative_rms" else 1e-8)
@@ -90,8 +93,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("binary", "frozen", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--replicas", type=int, choices=(2, 3), default=2)
     args = parser.parse_args()
-    return run(args.binary.resolve(strict=True), args.frozen.resolve(strict=True), args.output.resolve())
+    return run(args.binary.resolve(strict=True), args.frozen.resolve(strict=True), args.output.resolve(), args.replicas)
 
 
 if __name__ == "__main__":

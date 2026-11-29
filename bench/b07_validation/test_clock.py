@@ -160,10 +160,22 @@ class ClockMapping(unittest.TestCase):
     def test_final_report_retains_original_denial_without_mapping(self):
         out=self.root/'new'; out.mkdir(); (out/'inputs').mkdir(); (out/'jobs').mkdir()
         dump(out/'inputs/settings.json',{'prior_projected_draws':[]})
+        mesh = out / 'inputs/synthetic-clock-mesh.json'
+        dump(mesh, {'cases': [{'fixture': 'synthetic-clock', 'rows': [{
+            'mesh': [32, 32, 32],
+            'max_component_error': 1e-4,
+            'max_translation_change': 5e-5,
+        }]}]})
         external={'expected_gate_families':{'synthetic':['pending-physical']}}
-        with patch.object(campaign,'LEDGER',self.ledger),patch.object(campaign,'verify',return_value=({},external)),patch.object(campaign,'jobs',return_value={}):
+        with patch.object(campaign, 'LEDGER', self.ledger), \
+             patch.object(campaign, 'MESH', mesh), \
+             patch.object(campaign, 'verify', return_value=({}, external)), \
+             patch.object(campaign, 'jobs', return_value={}):
             campaign.report(out)
         report=max((out/'reports').iterdir()); ledger=load(report/'gate-ledger.json'); work=load(report/'work.json')
+        gates = {gate['name']: gate for gate in ledger['gates']}
+        mesh_gate = gates['historical_spme_synthetic-clock']
+        self.assertEqual((mesh_gate['observed'], mesh_gate['status']), ([1e-4, 5e-5], 'Passed'))
         self.assertEqual(ledger['prior_epoch_denials'][0]['denial']['status'],'BudgetExceeded')
         self.assertFalse(work['prior_epoch_denials'][0]['denial']['launched'])
         self.assertIsNone(work['combined_elapsed_details']['legacy_monotonic_elapsed_seconds'])

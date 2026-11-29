@@ -34,6 +34,13 @@ impl LongRangeForceModel {
 }
 
 impl ForceModel for LongRangeForceModel {
+    fn preflight_box_trial(&self, system: &System) -> Result<()> {
+        match self {
+            Self::Ewald(model) => model.preflight_box_trial(system),
+            Self::Spme(model) => model.preflight_box_trial(system),
+        }
+    }
+
     fn evaluate(
         &self,
         system: &mut System,
@@ -104,6 +111,17 @@ impl CompositeForceModel {
 }
 
 impl ForceModel for CompositeForceModel {
+    fn preflight_box_trial(&self, system: &System) -> Result<()> {
+        self.pair.preflight_box_trial(system)?;
+        if let Some(model) = &self.bonded {
+            model.preflight_box_trial(system)?;
+        }
+        if let Some(model) = &self.long_range {
+            model.preflight_box_trial(system)?;
+        }
+        Ok(())
+    }
+
     fn evaluate(
         &self,
         system: &mut System,

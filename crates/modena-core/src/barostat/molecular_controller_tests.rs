@@ -1,9 +1,12 @@
 use super::{log_acceptance, Barostat, BarostatMove, MolecularMonteCarloBarostat};
+use crate::composite::CompositeForceModel;
 use crate::constraints::RigidWater;
+use crate::ewald::EwaldForceModel;
 use crate::io::input::BarostatSpec;
+use crate::spme::SpmeForceModel;
 use crate::stress::{ModelEvaluation, SymTensor6, TensorAvailability};
 use crate::{Constraints, ForceModel, ModenaError, NeighborList, Result};
-use crate::{SimBox, System, Vec3, Virial};
+use crate::{LennardJones, PairForceModel, SimBox, System, Vec3, Virial};
 use chacha20::ChaCha12Rng;
 use rand::{distr::Open01, RngExt, SeedableRng};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -20,11 +23,18 @@ enum Effect {
 struct CachedModel {
     calls: Arc<AtomicUsize>,
     effect: Effect,
+    resource_model: Option<CompositeForceModel>,
 }
 
 impl ForceModel for CachedModel {
     fn neighbor_cutoff(&self) -> Option<f64> {
         Some(3.)
+    }
+
+    fn preflight_box_trial(&self, system: &System) -> Result<()> {
+        self.resource_model
+            .as_ref()
+            .map_or(Ok(()), |model| model.preflight_box_trial(system))
     }
 
     fn compute(&self, s: &mut System, w: &mut Virial, n: &mut NeighborList) -> Result<f64> {
@@ -102,10 +112,12 @@ impl Case {
         let model = Box::new(CachedModel {
             calls: active_calls.clone(),
             effect: Effect::Energy(7.),
+            resource_model: None,
         });
         let spare = Box::new(CachedModel {
             calls: spare_calls.clone(),
             effect,
+            resource_model: None,
         });
         let mut neighbors = NeighborList::with_skin_exclusions(3., skin, &[(0, 1)]);
         neighbors.build(&system);
@@ -159,8 +171,7 @@ impl Case {
     }
 }
 
-#[test]
-fn molecular_dilute_expansion_crosses_the_grid_budget_transactionally() {
+fn expanding_proposal_for_edge(edge: f64) -> (u64, f64) {
     let (seed, unit_delta) = (0..)
         .map(|seed| {
             let mut rng = ChaCha12Rng::seed_from_u64(seed);
@@ -168,7 +179,12 @@ fn molecular_dilute_expansion_crosses_the_grid_budget_transactionally() {
         })
         .find(|(_, delta)| *delta > 0.5)
         .unwrap();
-    let width = 3. * (64_f64 / 8.).ln() / unit_delta;
+    (seed, 3. * (edge / 8.).ln() / unit_delta)
+}
+
+#[test]
+fn molecular_dilute_expansion_crosses_the_grid_budget_transactionally() {
+    let (seed, width) = expanding_proposal_for_edge(64.);
     for skin in [0., 0.4] {
         let mut rejected = Case::with_proposal(8., width, 1, Effect::Energy(1e100), skin, seed);
         let old = rejected.system.clone();
@@ -191,6 +207,43 @@ fn molecular_dilute_expansion_crosses_the_grid_budget_transactionally() {
             old_list.rebuild_count() + 1
         );
         assert_eq!(accepted.spare_calls.load(Ordering::Relaxed), 1);
+    }
+}
+
+#[test]
+fn molecular_trial_reports_reciprocal_budget_before_force_evaluation() {
+    let (seed, width) = expanding_proposal_for_edge(64.);
+    let pair =
+        || CompositeForceModel::new(PairForceModel::new(LennardJones::new(1., 1., 3.).unwrap()));
+    for (model, expected) in [
+        (
+            pair().with_ewald(EwaldForceModel::new(0.5, 3., 8.).unwrap()),
+            "Ewald reciprocal candidate budget",
+        ),
+        (
+            pair().with_spme(SpmeForceModel::new(0.5, 3., 8.).unwrap()),
+            "SPME mesh storage budget",
+        ),
+    ] {
+        let mut case = Case::with_proposal(8., width, 1, Effect::Error, 0., seed);
+        case.controller.spare_model = Box::new(CachedModel {
+            calls: case.spare_calls.clone(),
+            effect: Effect::Error,
+            resource_model: Some(model),
+        });
+        case.controller
+            .spare_model
+            .preflight_box_trial(&case.system)
+            .unwrap();
+        let old = case.system.clone();
+        let old_list = case.neighbors.clone();
+        let state = case.controller.checkpoint_state().unwrap();
+        let active = std::ptr::from_ref::<dyn ForceModel>(&*case.model);
+        let error = case.step().err().expect("invalid reciprocal expansion");
+        assert!(error.to_string().contains(expected), "{error}");
+        case.check_unchanged(&old, &old_list, 0);
+        assert_eq!(case.controller.checkpoint_state().unwrap(), state);
+        assert!(std::ptr::addr_eq(active, &*case.model));
     }
 }
 

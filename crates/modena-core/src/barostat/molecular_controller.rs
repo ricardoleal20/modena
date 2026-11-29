@@ -91,6 +91,7 @@ impl MolecularMonteCarloBarostat {
             .filter(|_| !spare_model.uses_provider_neighbors())
             .ok_or_else(|| ModenaError::Config("molecular MC requires a native cutoff".into()))?;
         let geometry = MolecularVolumeGeometry::new(configured, constraints.clone(), cutoff)?;
+        spare_model.preflight_box_trial(configured)?;
         let domain = MolecularDomain {
             configured_edges: configured.box_size.size.0,
             min_box_edge: geometry.min_box_edge(),
@@ -139,7 +140,8 @@ impl Barostat for MolecularMonteCarloBarostat {
 
     fn validate_runner_system(&self, system: &System) -> Result<()> {
         self.validate_live_masses(system)?;
-        self.geometry.validate_live(system)
+        self.geometry.validate_live(system)?;
+        self.spare_model.preflight_box_trial(system)
     }
 
     fn evaluate_runner_move(
@@ -190,6 +192,7 @@ impl Barostat for MolecularMonteCarloBarostat {
                     None
                 }
                 Some(mut trial) => {
+                    self.spare_model.preflight_box_trial(&trial)?;
                     let (evaluation, trial_neighbors) = neighbors
                         .evaluate_staged(&mut trial, |system, list| {
                             self.spare_model.evaluate(system, list)

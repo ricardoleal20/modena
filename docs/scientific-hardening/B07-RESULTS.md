@@ -95,6 +95,14 @@ Repeat the same conservative prerequisite for the frozen SPME configuration with
 
 The selected mesh was 32³. All four SPME snapshot comparisons failed. The maximum aligned energy, force and conservative virial errors reached `1.65e-3`, `3.56e-4` and `3.58e-3`, against the same `2e-6` limit. The prerequisite blocked all four SPME trajectories. The matched frames and results are at `target/b07-evidence/neutral-water-nve-spme/`.
 
+### Charged-pair virial conventions
+
+`bench/b07_charged_reference_bridge.py` registers two new orientations for each charged pair fixture. Keep the charges and 12³ cell fixed. Exercise the regular Coulomb pair and the exclusions inside and outside the real-space cutoff, including an unwrapped coordinate across a periodic boundary. Keep the outside-excluded distance at 4.1 to match the registered LAMMPS bond table. Compare native Ewald requested accuracy `1e-11` to MODENA reciprocal cutoff 12.
+
+Use the same normalized `2e-6` threshold for energy, force and virial. Record raw energies and forces. For the aligned conservative virial, add `U_bg = −πQ²/(2κ²V)` to each native diagonal and keep the off-diagonal values. Check the input coordinates exactly between the evaluators before applying the alignment. This tests the conventions on additional static geometries. The original charged-pair rows retain their recorded classifications.
+
+All six prospective comparisons passed with a diagonal shift of `−2.2725641302e-4`. The raw normalized virial differences peaked at `2.26e-4`, and the aligned maximum was `1.12e-8`. The largest normalized energy and force errors were `2.38e-8` and `9.74e-9`. The inputs and native logs, matched MODENA frames and summary are in `target/b07-evidence/charged-pair-background-prospective/`. This verifies convention alignment on the six registered direct Ewald snapshots with total charge `−0.4`. Runtime pressure remains Diagnostic.
+
 ## Gas inference and continuation
 
 | Species | Duration | Passed | Failed | Inconclusive |

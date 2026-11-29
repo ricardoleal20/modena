@@ -38,3 +38,11 @@ The parser retains QE's variational, smeared Helmholtz free energy and the inter
 `bench/b10_al_dataset.py` freezes 28 independent four-atom configurations and their SHA-256 identities before starting QE. Use the combined 45/360 Ry, 8³, 1e-8 Ry setting for all primary labels. The eight training structures use hydrostatic or shear families. Eight calibration structures use orthorhombic distortion. Eight test structures combine diagonal and shear distortion. Four separate shift cases exercise stronger compression, dilation, shear and displacement. Groups and coordinate-generation seeds are exclusive across splits.
 
 Repeat three selected structures at the high settings to check transfer of the convergence limits to the dataset. Use the large mixed test, compression and large-displacement cases. Preserve failed comparisons and retain candidate or high settings explicitly in every label's provenance. The initial convergence geometries stay separate from the training, calibration and test structures.
+
+## Conservative baseline and uncertainty
+
+Fit a 16-member bootstrap ensemble of radial pair models. Use 18 Gaussian basis functions centered from 2.2 to 5.6 Å, width 0.22 Å, with a smooth 5.8 Å cutoff and a per-atom energy offset. Enumerate all periodic images within the cutoff. Derive force and tensile strain features by differentiating the same free-energy model. Independently check the analytic force and stress features using central differences.
+
+Fit only the training split with weighted ridge least squares. The observable scales are 0.005 eV per atom, 0.04 eV/Å per force component and 0.25 GPa per stress component. Bootstrap whole structures with seed 913 and keep the calibration split external to fitting. Use the maximum component residual relative to ensemble spread as the structure score. Fix nominal joint coverage at 80% and compute the finite-sample conformal quantile across the eight calibration structures. Measure empirical joint coverage and per-structure errors on the separate test and shift splits.
+
+Retain the DFT validation results alongside the model fit. The model is a small-domain aluminium baseline for testing selection and calibration behavior.

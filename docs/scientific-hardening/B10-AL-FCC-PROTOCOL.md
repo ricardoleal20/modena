@@ -72,3 +72,22 @@ The exploratory ensemble trained on the first eight candidate labels covered 7 o
 Before reporting readiness, recompute the original controls from this dataset's own paired labels and their registered settings and require them to reproduce its stored convergence report. The acquisition CLI returns status 1 while the surrogate remains paused. The JSON retains the reason and any completed evaluation.
 
 The first acquisition selected `compression_shift-511` at 1,304.7 times its uncertainty budget. Both QE jobs completed. The difference was 1.075 meV per atom, 0.00850 eV/Å and 0.120 GPa. The energy and stress exceeded their limits, so the pipeline recorded `paused_for_dft_convergence` and preserved the existing fit. The acquisition also verifies the baseline convergence record and retains a paused state whenever those dataset controls fail. The selection, label provenance and rejection are in `target/b10-evidence/al-acquisition-aa4d7cb1/`.
+
+## Refined dataset and model evaluation
+
+The 60/480 Ry, 16³ label campaign completed all 28 geometries. It reused three 16³ controls and their three 18³ comparisons, and ran 25 new SCF jobs. The original split membership and geometry fingerprints matched. An independent postflight reread all 31 result XMLs and verified their deck, stdout and XML hashes. All three 16³ versus 18³ controls passed their registered limits. The retained decks, labels and convergence record are in `target/b10-evidence/qe76-dataset-mesh16/`.
+
+Retraining the same radial ensemble on its refined training split gave a calibration multiplier of 70.30. Its nominal 80% joint intervals covered 7 of 8 mixed test structures and 4 of 4 shifted structures. Every held-out structure had at least one interval half-width above its observable budget. Test half-widths reached 77.52 times that budget, and shifted half-widths reached 3,513.23 times the budget.
+
+| Split | Largest energy error (meV/atom) | Largest force component error (eV/Å) | Largest stress component error (GPa) |
+| --- | ---: | ---: | ---: |
+| Mixed test | 2.76 | 0.00906 | 1.54 |
+| Shifted probe | 45.37 | 0.420 | 9.05 |
+
+The model and its provenance are under `target/b10-evidence/refined-evaluation-aafab69c/model/`. The same registered acquisition pool again selected `compression_shift-511`. Its calibrated uncertainty ratio was 2,164.33, so the workflow paused and queued two independent QE evaluations to compare their convergence.
+
+Both QE evaluations completed at 60/480 Ry. The 16³ and 18³ results differed by 0.277 meV per atom, 0.000818 eV/Å for the largest force component and 0.00820 GPa for the largest stress component. All three limits passed. The accepted label entered the training split as its ninth structure, and recalibration used the original eight calibration structures.
+
+The new fit reduced the acquired structure's uncertainty ratio to 302.21. Its maximum allowed ratio was 1. The program reported `paused_for_uncertainty` and exited with status 1 after completing the re-fit. Coverage stayed at 7 of 8 mixed test cases and 4 of 4 shifted cases. The largest mixed-test stress error changed from 1.54 to 2.06 GPa. The largest shifted stress error changed from 9.05 to 6.31 GPa. The updated model retained at least one interval above its observable budget on every test and shifted structure.
+
+The selection, both successful SCF results, the convergence calculation and the re-fit records are in `target/b10-evidence/refined-evaluation-aafab69c/acquisition/`. The verifier independently recovered both labels from the stored decks and XML and reproduced the fitted coefficients, calibration, held-out scores and pause decision exactly. These results cover the registered four-atom FCC aluminium structures and the one acquired compression case.

@@ -1,5 +1,7 @@
 # B05 frozen SPME campaign results
 
+The [neutral ionic follow-up](B05-NEUTRAL-IONIC-FOLLOWUP.md) measures tuned direct Ewald and SPME at matching error targets on four of the frozen snapshots, with two translations per snapshot.
+
 The single frozen campaign on 2026-11-10 produced **no selected configurations,
 no confirmed target IDs, and no demonstrated equal-accuracy speedup**. Two of
 ten family/thread cases completed the measurement tooling; eight stopped at a

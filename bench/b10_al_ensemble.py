@@ -163,6 +163,14 @@ def load_groups(dataset):
     return groups
 
 
+def reference_passed(manifest, validation):
+    required = manifest["checks"]
+    comparisons = validation["comparisons"]
+    return bool(required) and set(comparisons) == set(required) and all(
+        comparisons[id_]["label"]["outcome"] == "passed" for id_ in required
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dataset", type=Path)
@@ -173,12 +181,15 @@ def main():
     multiplier, calibration_scores = calibrate(model, groups["calibration"])
     validation_file = args.dataset / "convergence.json"
     validation = json.loads(validation_file.read_text(encoding="utf-8"))
+    manifest_file = args.dataset / "manifest.json"
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
     args.output.mkdir()
     report = {
-        "dataset_sha256": sha256(args.dataset / "manifest.json"),
+        "dataset_sha256": sha256(manifest_file),
         "labels_sha256": sha256(args.dataset / "labels.json"),
         "high_setting_validation_sha256": sha256(validation_file),
         "high_setting_validation": validation,
+        "dft_reference_passed": reference_passed(manifest, validation),
         "cutoff_angstrom": CUTOFF, "centers_angstrom": CENTERS.tolist(), "width_angstrom": WIDTH,
         "ridge": RIDGE, "bootstrap_seed": BOOTSTRAP_SEED, "members": model[1].tolist(),
         "observable_scales": SCALES.tolist(),

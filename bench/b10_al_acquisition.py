@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from b10_al_dataset import Case, geometry_hash
-from b10_al_ensemble import SCALES, assess, calibrate, descriptors, fit, load_groups, predict, target
+from b10_al_ensemble import SCALES, assess, calibrate, descriptors, fit, load_groups, predict, reference_passed, target
 from b10_qe_derivatives import CANDIDATE
 from b10_qe_reference import AL_PSEUDO_SHA256, SETTINGS, convergence, run_case, sha256
 
@@ -26,9 +26,14 @@ def write_record(path, data):
 
 def run(dataset, model_path, binary, pseudo, directory):
     original = json.loads(model_path.read_text(encoding="utf-8"))
-    if (original["dataset_sha256"] != sha256(dataset / "manifest.json")
-            or original["labels_sha256"] != sha256(dataset / "labels.json")):
-        raise ValueError("baseline model and label identities differ")
+    manifest_file = dataset / "manifest.json"
+    validation_file = dataset / "convergence.json"
+    if (original["dataset_sha256"] != sha256(manifest_file)
+            or original["labels_sha256"] != sha256(dataset / "labels.json")
+            or original["high_setting_validation_sha256"] != sha256(validation_file)):
+        raise ValueError("baseline model, labels or validation identities differ")
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    validated = reference_passed(manifest, json.loads(validation_file.read_text(encoding="utf-8")))
     model = original["training_energy_offset_ev_per_atom"], np.asarray(original["members"])
     factor = original["calibration_multiplier"]
     candidates = []
@@ -41,6 +46,7 @@ def run(dataset, model_path, binary, pseudo, directory):
     directory.mkdir()
     selection = {
         "baseline_model_sha256": sha256(model_path),
+        "baseline_dft_reference_passed": validated,
         "selection_rule": "largest calibrated width in units of the observable budget",
         "pause_threshold": 1.0,
         "candidates": [
@@ -50,11 +56,12 @@ def run(dataset, model_path, binary, pseudo, directory):
             }
             for case, geometry, _, score in candidates
         ],
-        "paused": score > 1.0, "selected": chosen.identifier if score > 1.0 else None,
+        "paused": not validated or score > 1.0,
+        "selected": chosen.identifier if score > 1.0 else None,
     }
     write_record(directory / "selection.json", selection)
     if score <= 1.0:
-        return 0
+        return int(not validated)
 
     _, _, measured = run_case(binary, pseudo, directory, chosen.identifier, "label",
                               CANDIDATE, 1200, structure=geometry)
@@ -74,8 +81,13 @@ def run(dataset, model_path, binary, pseudo, directory):
     scale, calibration_scores = calibrate(updated, groups["calibration"])
     _, updated_width = predict(updated, features)
     updated_score = float(np.max(scale * updated_width / SCALES))
+    status = "paused_for_uncertainty"
+    if not validated:
+        status = "paused_for_dataset_convergence"
+    elif updated_score <= 1:
+        status = "selected_snapshot_inside_budget"
     write_record(directory / "retrain.json", {
-        "status": "selected_snapshot_inside_budget" if updated_score <= 1 else "paused_for_uncertainty",
+        "status": status,
         "selected": chosen.identifier,
         "prior_uncertainty_budget_ratio": score, "new_uncertainty_budget_ratio": updated_score,
         "calibration_multiplier": scale, "calibration_scores": calibration_scores,

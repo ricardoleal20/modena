@@ -23,3 +23,19 @@ The local isolated Python 3.12.8 environment initialized OpenMM 8.6.1 on the `Re
 The downloaded wheel hashes matched the [OpenMM](https://pypi.org/project/OpenMM/8.6.1/) and [NumPy](https://pypi.org/project/numpy/2.2.6/) release records. The actual wheels and runtime receipt are retained under `target/b08-tools/openmm-wheels/`.
 
 Use the SPC/E geometry and charges for both engines. The reference must explicitly match the MODENA force-shifted LJ function and zero intramolecular exclusions. The standard SPC/E XML alone does not provide that shifted-force Hamiltonian. Independently compare electrostatics convergence and cutoff behavior before matching liquid trajectories. Freeze the liquid parameters and evidence gates after Hamiltonian review and before its numerical outcomes.
+
+### Frozen snapshot gate
+
+Use 64 waters with initial density 0.997 g/cm³. Generate the production water lattice and displace each rigid water by the deterministic 0.13 Å sinusoidal perturbation in `b08_water_snapshot.rs`. Use the unchanged base and volume ratios 0.92 and 1.08 produced by the molecular geometry. Pass the exact cells and coordinates to OpenMM. Use 5.5 Å for both real-space cutoffs, 0.65 Å⁻¹ for Ewald screening, no LJ tail correction and no switching function. Compare the separate LJ and Coulomb contributions. The two engines use their native physical Coulomb conversion constants.
+
+Run native direct Ewald at reciprocal cutoffs 7 and 8 Å⁻¹ and native SPME at the mesh settings derived from 6 and 12 Å⁻¹. Run independent OpenMM PME on the Reference platform with cubic meshes 48³, 64³ and 80³. The finest mesh is the reference for cross-engine comparisons. Record all raw terms and the actual native mesh. For each comparison take the maximum over snapshots of absolute energy error per water, component force RMS, absolute component force error, and the error in total energy change relative to the base volume. The last metric directly checks sensitivity of the MC exponent to Hamiltonian disagreement.
+
+| Comparison | Energy per water (kcal/mol) | Component RMS (kcal/mol/Å) | Component max (kcal/mol/Å) | Volume energy change (kcal/mol) |
+| --- | ---: | ---: | ---: | ---: |
+| LJ | 1e-10 | 1e-10 | 1e-9 | 1e-8 |
+| Direct Ewald convergence, 7 vs 8 Å⁻¹ | 2e-7 | 2e-6 | 2e-5 | 2e-5 |
+| OpenMM PME convergence, 64³ vs 80³ | 2e-5 | 4e-4 | 3e-3 | 0.002 |
+| Direct Ewald 8 Å⁻¹ vs OpenMM 80³ | 4e-5 | 7e-4 | 5e-3 | 0.004 |
+| Native SPME 12 Å⁻¹ vs OpenMM 80³ | 3e-4 | 0.015 | 0.075 | 0.03 |
+
+The native 6 Å⁻¹ SPME and OpenMM 48³ results are diagnostic. All listed gates must pass to use this snapshot set as the prerequisite for the planned matched trajectory comparison. The selected cutoff and cell sizes define a finite-system, shifted-force SPC/E benchmark. These comparisons establish only the force and energy evaluation on the registered snapshots.

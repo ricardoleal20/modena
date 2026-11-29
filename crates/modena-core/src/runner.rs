@@ -57,6 +57,11 @@ use crate::thermostat::{Berendsen, NoneThermostat, Thermostat, VelocityRescaling
 use crate::units::{UnitFactors, UnitSystem};
 use crate::vec3::Vec3;
 
+#[cfg(feature = "gpu")]
+mod resident;
+#[cfg(feature = "gpu")]
+pub use resident::{run_resident, run_resident_from_file};
+
 pub struct Simulation {
     failed: bool,
     system: System,

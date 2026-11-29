@@ -1,7 +1,7 @@
 //! GPU-d decision-ladder driver (committee G3, `gpu` feature).
 //!
 //! Runs full velocity-Verlet NVE integration steps — not micro-benchmarks —
-//! for one of four engines at one ladder size, and prints per-run plus
+//! for one engine at one ladder size, and prints per-run plus
 //! summary CSV for the ladder table in `docs/PERF_RESULTS.md`:
 //!
 //! - `cpu` — the shipped `PairForceModel` (f64, rayon, default threads),
@@ -15,6 +15,8 @@
 //! - `gpu-csr` — the cell-list gather kernel (`GpuGather::CellList`): CPU
 //!   Verlet bins → contiguous per-atom j-ranges (CSR) → one GPU thread per
 //!   i, no atomics. Also fence-synced.
+//! - `resident` — device integration with compact energy batches and one
+//!   final full-state observation inside the timed window.
 //! - `gather` — the all-pairs kernel with a 0.01 cutoff: the j-loop still
 //!   streams all N partner positions (gather + minimum image + distance) but
 //!   no pair passes the cutoff, so the LJ math is skipped. Its time bounds
@@ -29,9 +31,9 @@
 //! cargo run --release --features gpu --example gpu_ladder -- gpu 2048 2000 5
 //! ```
 //!
-//! Usage: `gpu_ladder <cpu|gpu|gpu-csr|gather> <atoms> <steps> <runs>` (one
+//! Usage: `gpu_ladder <cpu|gpu|gpu-csr|resident|gather> <atoms> <steps> <runs>` (one
 //! warm-up run is always executed and discarded). Supported atom counts:
-//! 864, 2048, 5000, 10000, 20000 (rectangular FCC blocks; see
+//! 256, 864, 2048, 5000, 10000, 20000 (rectangular FCC blocks; see
 //! `replicas_for`).
 
 #[cfg(not(feature = "gpu"))]
@@ -45,12 +47,13 @@ fn main() {
 use modena_core::{
     conservation::{ConservationReport, ConservationVerdict},
     force_model::{ForceModel, PairForceModel, Virial},
-    gpu_comm::{GpuGather, GpuPairForceModel},
+    gpu_comm::{GpuGather, GpuPairForceModel, GpuResidentNve},
     integrator::{Integrator, VelocityVerlet},
     lattice,
     neighbor::NeighborList,
     potential::LennardJones,
     runner::init_velocities,
+    System,
 };
 
 /// Ladder sizes → FCC replica counts (4 atoms/cell). 5000/10000/20000 are not
@@ -60,16 +63,28 @@ use modena_core::{
 #[cfg(feature = "gpu")]
 fn replicas_for(atoms: usize) -> [u32; 3] {
     match atoms {
+        256 => [4, 4, 4],
         864 => [6, 6, 6],
         2048 => [8, 8, 8],
         5000 => [5, 10, 25],
         10000 => [10, 10, 25],
         20000 => [10, 20, 25],
         _ => {
-            eprintln!("unsupported ladder size {atoms} (supported: 864 2048 5000 10000 20000)");
+            eprintln!("unsupported ladder size {atoms} (supported: 256 864 2048 5000 10000 20000)");
             std::process::exit(2);
         }
     }
+}
+
+#[cfg(feature = "gpu")]
+const DT: f64 = 0.005;
+
+#[cfg(feature = "gpu")]
+fn initial_system(replicas: [u32; 3]) -> System {
+    let mut sys = lattice::fcc(1.6796, replicas, "Ar");
+    sys.set_conserved_com_dof(3).unwrap();
+    init_velocities(&mut sys, 1.0, 87287);
+    sys
 }
 
 /// One NVE run: fresh system at the deck seed, `steps` velocity-Verlet steps
@@ -81,15 +96,10 @@ fn run_once(
     replicas: [u32; 3],
     steps: usize,
 ) -> (f64, f64, ConservationReport, f64) {
-    const A: f64 = 1.6796; // rho = 0.8442
     const CUTOFF: f64 = 2.5;
     const SKIN: f64 = 0.3; // matches the decks' run.neighbor_skin default
-    const DT: f64 = 0.005;
-    const SEED: u64 = 87287;
 
-    let mut sys = lattice::fcc(A, replicas, "Ar");
-    sys.set_conserved_com_dof(3).unwrap();
-    init_velocities(&mut sys, 1.0, SEED);
+    let mut sys = initial_system(replicas);
 
     let mut neighbors = NeighborList::with_skin_exclusions(CUTOFF, SKIN, &[]);
     let mut vv = VelocityVerlet::new();
@@ -125,10 +135,57 @@ fn run_once(
 }
 
 #[cfg(feature = "gpu")]
+fn run_resident(replicas: [u32; 3], steps: usize) -> (f64, f64, ConservationReport, f64) {
+    let sys = initial_system(replicas);
+    let mut gpu = GpuResidentNve::new(&sys, 1.0, 1.0, 2.5, DT)
+        .unwrap()
+        .unwrap_or_else(|| {
+            eprintln!("no resident GPU adapter available");
+            std::process::exit(3);
+        });
+    let initial = gpu.observe().unwrap();
+    let before = gpu.transfers();
+    let e0 = initial.kinetic + initial.potential;
+    let mut report = ConservationReport::pending(e0);
+    let (mut e_min, mut e_max) = (e0, e0);
+    let mut remaining = steps;
+    let mut batch_ms = Vec::new();
+    let start = std::time::Instant::now();
+    while remaining != 0 {
+        let count = remaining.min(100);
+        let batch_start = std::time::Instant::now();
+        let history = gpu.advance_with_energy(count).unwrap();
+        batch_ms.push(batch_start.elapsed().as_secs_f64() * 1e3 / count as f64);
+        for energy in history {
+            let e = energy.kinetic + energy.potential;
+            report.observe(e);
+            e_min = e_min.min(e);
+            e_max = e_max.max(e);
+        }
+        remaining -= count;
+    }
+    std::hint::black_box(gpu.observe().unwrap());
+    let wall = start.elapsed().as_secs_f64();
+    let after = gpu.transfers();
+    eprintln!(
+        "resident transfers: initial_upload_bytes={} timed_upload_bytes={} timed_readback_bytes={} timed_compute_submissions={}",
+        before.uploaded_bytes, after.uploaded_bytes - before.uploaded_bytes,
+        after.readback_bytes - before.readback_bytes, after.compute_submissions - before.compute_submissions,
+    );
+    batch_ms.sort_by(f64::total_cmp);
+    (
+        wall,
+        batch_ms[batch_ms.len() / 2],
+        report,
+        (e_max - e_min) / e0.abs(),
+    )
+}
+
+#[cfg(feature = "gpu")]
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() != 5 {
-        eprintln!("usage: gpu_ladder <cpu|gpu|gather> <atoms> <steps> <runs>");
+        eprintln!("usage: gpu_ladder <cpu|gpu|gpu-csr|resident|gather> <atoms> <steps> <runs>");
         std::process::exit(2);
     }
     let engine = args[1].clone();
@@ -140,7 +197,12 @@ fn main() {
         eprintln!("steps must be positive");
         std::process::exit(2);
     }
-    eprintln!("metadata: steps={steps} seed=87287 dt=0.005 skin=0.3 COM_DOF=3 kinetic_DOF={} warmup=one_fresh_trajectory model=LJ_shifted_force_rc2.5 scope=in_process_integration_host_offload; startup_and_initial_force_untimed", 3*atoms-3);
+    let scope = if engine == "resident" {
+        "in_process_resident_integration"
+    } else {
+        "in_process_integration_host_offload"
+    };
+    eprintln!("metadata: steps={steps} seed=87287 dt=0.005 skin=0.3 COM_DOF=3 kinetic_DOF={} warmup=one_fresh_trajectory model=LJ_shifted_force_rc2.5 scope={scope}; startup_and_initial_force_untimed", 3*atoms-3);
     let replicas = replicas_for(atoms);
     let cpu_model = || -> Box<dyn ForceModel> {
         Box::new(PairForceModel::new(
@@ -156,29 +218,39 @@ fn main() {
             }
         }
     };
-    let model: Box<dyn ForceModel> = match engine.as_str() {
+    let model: Option<Box<dyn ForceModel>> = match engine.as_str() {
         "cpu" => {
             eprintln!("engine: MODENA CPU (f64, rayon default threads), {atoms} atoms");
-            cpu_model()
+            Some(cpu_model())
         }
         "gpu" => {
             eprintln!("engine: MODENA GPU all-pairs (WGSL LJ, f32+Kahan), {atoms} atoms");
-            gpu_model(2.5, GpuGather::AllPairs)
+            Some(gpu_model(2.5, GpuGather::AllPairs))
         }
         "gpu-csr" => {
             eprintln!(
                 "engine: MODENA GPU cell-list gather (CSR j-ranges, f32+Kahan), {atoms} atoms"
             );
-            gpu_model(2.5, GpuGather::CellList)
+            Some(gpu_model(2.5, GpuGather::CellList))
+        }
+        "resident" => {
+            eprintln!(
+                "engine: resident GPU all-pairs, 100-step compact history batches, {atoms} atoms"
+            );
+            if atoms > 8192 {
+                eprintln!("resident ladder supports up to 8192 atoms");
+                std::process::exit(2);
+            }
+            None
         }
         "gather" => {
             // Same j-loop (gather + minimum image + distance), LJ math skipped
             // for every pair: bounds the cell-list-gather saving.
             eprintln!("engine: GPU gather probe (cutoff 0.01, no LJ math), {atoms} atoms");
-            gpu_model(0.01, GpuGather::AllPairs)
+            Some(gpu_model(0.01, GpuGather::AllPairs))
         }
         _ => {
-            eprintln!("unknown engine {engine} (cpu | gpu | gpu-csr | gather)");
+            eprintln!("unknown engine {engine} (cpu | gpu | gpu-csr | resident | gather)");
             std::process::exit(2);
         }
     };
@@ -189,7 +261,10 @@ fn main() {
     let mut summary_drift = None;
     for run in 0..=runs {
         // Run 0 is the warm-up (buffers, shader JIT, caches); discarded.
-        let (wall, step_median, report, band) = run_once(model.as_ref(), replicas, steps);
+        let (wall, step_median, report, band) = match model.as_deref() {
+            Some(model) => run_once(model, replicas, steps),
+            None => run_resident(replicas, steps),
+        };
         if run == 0 {
             eprintln!("warm-up run discarded ({wall:.3} s)");
             continue;

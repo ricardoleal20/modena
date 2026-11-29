@@ -19,7 +19,7 @@ experimental outcomes, with measurements and reasons retained.
 | B08 | Engineering and rigid-gas gate verified on `ricardo/b08-molecular-npt` | [Measured gas, snapshot and liquid pilot results](scientific-hardening/B08-NPT-PROTOCOL.md). Multi-seed liquid density and RDF and both timesteps remain pending. |
 | B10 | Active on `ricardo/b10-fcc-al-reference` | Quantum ESPRESSO 7.6 produced energy, forces and stress for FCC Al. A pinned 12-case convergence campaign is running. Dataset and model calibration follow the DFT gates. |
 | B11 | Resident Lennard-Jones NVE verified on Apple M3 Pro Metal | Twelve device tests and the CLI timestep refinement passed. The in-process resident loop took 0.645 ms/step at 2,048 atoms versus 3.331 on one CPU thread and 1.579 on host GPU CSR. The CPU was faster at 256 atoms. See [the B11 evidence](superpowers/specs/2026-11-29-b11-resident-gpu-design.md). |
-| B12 | pending | Persistent local MPI state, typed IDs, migration/halos; actual 2/4-rank trajectories and scaling. |
+| B12 | Rank-local NVE and typed migration verified on two and four MPI ranks | Trajectories passed serial comparison. The single-host timing was 3.073 ms/step at two ranks and 5.851 at four for 3,072 atoms. See [the B12 evidence](superpowers/specs/2026-11-29-b12-mpi-local-halos-design.md). |
 
 Source of truth: docs/research/2026-11-05-core-improvements/phase3_analysis/ACCEPTANCE-BACKLOG.md.
 Execute per-case design, plan, implementation/review, validation and publication;

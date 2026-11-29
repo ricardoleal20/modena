@@ -64,7 +64,7 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets --features modena-core/gpu -- -D warnings
 
   mpi:
-    name: MPI backend (mpiexec -n 2)
+    name: MPI backend (2 and 4 ranks)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -80,16 +80,10 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libopenmpi-dev openmpi-bin
       - name: Clippy (mpi feature)
         run: cargo clippy --locked --workspace --all-targets --features modena-core/mpi -- -D warnings
-      - name: Build MPI test
-        run: cargo test --locked -p modena-core --features mpi --test mpi_decomp --no-run --message-format=json > "$RUNNER_TEMP/modena-mpi-artifacts.jsonl"
-      - name: Run MPI test (mpiexec -n 2)
-        # The decomposed force/energy/virial must match the serial reference
-        # across two real MPI ranks. Single-process `cargo test` skips (see
-        # `tests/mpi_decomp.rs`); this drives the genuine 2-rank path.
-        # `--oversubscribe`: GitHub-hosted runners advertise a single slot, so
-        # OpenMPI refuses to launch 2 ranks without it ("not enough slots
-        # available"). `--allow-run-as-root` is required because the runner
-        # executes as root.
+      - name: Build MPI tests
+        run: cargo test --locked -p modena-core --features mpi --test mpi_decomp --test mpi_halo_workspace --test mpi_local_nve --no-run --message-format=json > "$RUNNER_TEMP/modena-mpi-artifacts.jsonl"
+      - name: Run distributed force, halo and trajectory tests
+        # Exercise genuine inter-rank exchange on hosted runners with limited slots.
         run: |
           python3 - <<'PY'
           import json
@@ -98,21 +92,25 @@ jobs:
           import subprocess
 
           messages = Path(os.environ['RUNNER_TEMP'], 'modena-mpi-artifacts.jsonl').read_text().splitlines()
-          executables = {
-              row['executable']
-              for line in messages
-              if (row := json.loads(line)).get('reason') == 'compiler-artifact'
-              and row['target']['name'] == 'mpi_decomp'
-              and row['profile']['test']
-              and 'mpi' in row['features']
-              and row.get('executable')
-          }
-          if len(executables) != 1:
-              raise SystemExit(f'Expected one MPI test executable, found {len(executables)}')
-          subprocess.run([
-              'mpirun', '--oversubscribe', '--allow-run-as-root', '-n', '2',
-              executables.pop(), '--nocapture',
-          ], check=True)
+          targets = ('mpi_decomp', 'mpi_halo_workspace', 'mpi_local_nve')
+          for name in targets:
+              executables = {
+                  row['executable']
+                  for line in messages
+                  if (row := json.loads(line)).get('reason') == 'compiler-artifact'
+                  and row['target']['name'] == name
+                  and row['profile']['test']
+                  and 'mpi' in row['features']
+                  and row.get('executable')
+              }
+              if len(executables) != 1:
+                  raise SystemExit(f'Expected one {name} executable, found {len(executables)}')
+              executable = executables.pop()
+              for ranks in ('2', '4'):
+                  subprocess.run([
+                      'mpirun', '--oversubscribe', '--allow-run-as-root', '-n', ranks,
+                      executable, '--nocapture',
+                  ], check=True)
           PY
 
   gpu:

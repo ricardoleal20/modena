@@ -11,7 +11,7 @@ import shutil
 import subprocess
 
 from b07_reference.native import N_TABLE, data_file, section
-from b07_reference.records import native_rows
+from b07_reference.records import finite, native_rows
 from b07_water_energy_delta import short_range_deltas, single_row
 
 
@@ -100,16 +100,21 @@ def run(epoch, lammps, directory):
         evaluated = single_row(output)
         if evaluated["frame"] != native["frame"]:
             raise ValueError(f"native and MODENA states differ for {tag}")
+        if (evaluated["fixture"] != "interacting32" or evaluated["backend"] != "ewald-12"
+                or evaluated["reciprocal_cutoff"] != manifest["modena_kcut"]):
+            raise ValueError(f"MODENA force model differs for {tag}")
         coulomb, lj_table = short_range_deltas(native["frame"]["positions"], fixture, energies)
         corrected = native["potential_energy"] - coulomb - lj_table
+        modena_energy, = finite([evaluated["potential_energy"]], 1)
         row = {"fixture": tag, "native_raw_energy": native["potential_energy"],
-               "native_aligned_energy": corrected, "modena_energy": evaluated["potential_energy"],
+               "native_aligned_energy": corrected, "modena_energy": modena_energy,
                "coulomb_approximation": coulomb, "lj_table_approximation": lj_table,
-               "unaligned_energy_error": normalized_error(evaluated["potential_energy"], native["potential_energy"]),
-               "aligned_energy_error": normalized_error(evaluated["potential_energy"], corrected)}
+               "unaligned_energy_error": normalized_error(modena_energy, native["potential_energy"]),
+               "aligned_energy_error": normalized_error(modena_energy, corrected)}
         for key in ("forces", "conservative_tensor"):
+            actual = finite(evaluated[key], len(native[key]))
             row[key + "_maximum_error"] = max(normalized_error(a, b) for a, b in
-                                              zip(evaluated[key], native[key], strict=True))
+                                              zip(actual, native[key], strict=True))
         row["passed"] = max(row[k] for k in ("aligned_energy_error", "forces_maximum_error",
                                              "conservative_tensor_maximum_error")) <= LIMIT
         records.append(row)

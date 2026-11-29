@@ -29,6 +29,12 @@ Check the combined lower-cost setting of 45/360 Ry, 8³ and SCF threshold 1e-8 R
 
 For force and stress use the sheared displaced cell and SSSP PAW settings 45/360 Ry, 8³ and SCF threshold 1e-10 Ry. Compare the first atom's x force to the negative central free-energy derivative at displacements of 0.005 Å and 0.0025 Å. Compare the tensile xx stress to the central affine free-energy derivative divided by cell volume at strain increments 0.002 and 0.001. Both increments must agree with the direct outputs within 0.003 eV/Å and 0.08 GPa respectively. Record an explicit failure if a basis-grid crossing at either increment prevents agreement.
 
+All eleven jobs at `4126d1e` completed. The combined candidate passed both high-reference comparisons. The direct force was −0.152838 eV/Å and the two finite differences were −0.152815 and −0.152813 eV/Å. The direct tensile stress was 0.443254 GPa and the finite differences were 0.437312 and 0.437743 GPa. The raw input, XML, output and verification report are in `target/b10-evidence/qe76-derivatives-4126d1e/`.
+
 The parser retains QE's variational, smeared Helmholtz free energy and the internal energy separately. The forces and stress accompany the free energy. Output forces are in eV/Å and stress in GPa with tension positive. The original QE XML uses Hartree and Bohr and reports compression-positive stress. [PW input documentation](https://www.quantum-espresso.org/Doc/INPUT_PW.html)
 
-The convergence structures are calibration inputs. The subsequent dataset and force-model evaluation require independent structure groups, frozen train/calibration/test splits, uncertainty measurement and an out-of-domain test.
+## First labelled dataset
+
+`bench/b10_al_dataset.py` freezes 28 independent four-atom configurations and their SHA-256 identities before starting QE. Use the combined 45/360 Ry, 8³, 1e-8 Ry setting for all primary labels. The eight training structures use hydrostatic or shear families. Eight calibration structures use orthorhombic distortion. Eight test structures combine diagonal and shear distortion. Four separate shift cases exercise stronger compression, dilation, shear and displacement. Groups and coordinate-generation seeds are exclusive across splits.
+
+Repeat three selected structures at the high settings to check transfer of the convergence limits to the dataset. Use the large mixed test, compression and large-displacement cases. Preserve failed comparisons and retain candidate or high settings explicitly in every label's provenance. The initial convergence geometries stay separate from the training, calibration and test structures.

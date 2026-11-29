@@ -589,7 +589,7 @@ impl NeighborList {
 
             // Bin atoms into cells.
             for i in 0..n {
-                let c = self.cell_of(system.pos(i));
+                let c = self.cell_of(system.pos(i), box_size.size.0);
                 self.next[i] = self.head[c];
                 self.head[c] = i as i32;
             }
@@ -691,7 +691,7 @@ impl NeighborList {
         let lc2 = self.list_cutoff2;
         let box_size = system.box_size;
         let ri = system.pos(i);
-        let ci = self.cell_of(ri);
+        let ci = self.cell_of(ri, box_size.size.0);
         let (ix, iy, iz) = self.unravel(ci);
         for &dz in dzs {
             for &dy in dys {
@@ -719,12 +719,12 @@ impl NeighborList {
         Ok(())
     }
     #[inline]
-    fn cell_of(&self, r: Vec3) -> usize {
+    fn cell_of(&self, r: Vec3, edges: [f64; 3]) -> usize {
         let dims = self.dims;
         let cs = self.cell_size;
-        let ix = ((r.0[0] / cs[0]).floor() as i32).rem_euclid(dims[0] as i32) as usize;
-        let iy = ((r.0[1] / cs[1]).floor() as i32).rem_euclid(dims[1] as i32) as usize;
-        let iz = ((r.0[2] / cs[2]).floor() as i32).rem_euclid(dims[2] as i32) as usize;
+        let ix = cell_axis(r.0[0], edges[0], cs[0], dims[0]);
+        let iy = cell_axis(r.0[1], edges[1], cs[1], dims[1]);
+        let iz = cell_axis(r.0[2], edges[2], cs[2], dims[2]);
         ix * dims[1] * dims[2] + iy * dims[2] + iz
     }
 
@@ -770,6 +770,19 @@ fn push_pair<const BOUNDED: bool>(
 fn wrap_cell(idx: i32, dim: usize) -> usize {
     let dim = dim as i32;
     (((idx % dim) + dim) % dim) as usize
+}
+
+#[inline]
+fn cell_axis(position: f64, edge: f64, cell_size: f64, dim: usize) -> usize {
+    let index = (position / cell_size).floor();
+    if index < f64::from(i32::MIN) || index > f64::from(i32::MAX) {
+        // Reduce large aliases with the physical edge before narrowing.
+        // Modulo a rounded cell size would accumulate error over many images.
+        let wrapped = position.rem_euclid(edge);
+        (wrapped / cell_size).floor() as usize % dim
+    } else {
+        (index as i32).rem_euclid(dim as i32) as usize
+    }
 }
 
 /// Distinct neighbor-cell offsets for one axis of length `dim`, deduplicated

@@ -1,5 +1,5 @@
 use modena_core::io::input::{BarostatSpec, RestartMode};
-use modena_core::io::restart::{load_with_stress, save, save_with_stress};
+use modena_core::io::restart::{load_with_stress, save, save_with_stress, Checkpoint};
 use modena_core::runner::{Ensemble, PressureStatus};
 use modena_core::stress::{MissingTensorReason, TensorAvailability, ValidationStatus};
 use modena_core::{InputConfig, RunEvent, SimBox, Simulation};
@@ -379,4 +379,88 @@ fn molecular_restart_preserves_pair_order_after_a_skin_reused_bin_crossing() {
             std::fs::read(dir.join("one-plus-one.chk")).unwrap()
         );
     });
+}
+
+#[test]
+fn molecular_restart_keeps_interactions_with_large_periodic_anchor_aliases() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let input = r#"
+units = "real"
+[structure]
+type = "water"
+n_waters = 2
+density = 0.0146
+d_oh = 1.0
+hoh_angle = 90.0
+[model]
+type = "lennard_jones"
+cutoff = 3.0
+[[model.types]]
+sigma = 1.0
+epsilon = 1.0
+[[model.types]]
+sigma = 1.0
+epsilon = 0.0
+[integrator]
+type = "langevin_baoab"
+dt = 0.00001
+gamma = 2.0
+target_temperature = 100.0
+seed = 99
+[barostat]
+type = "molecular_monte_carlo"
+target_pressure = 1.0
+target_temperature = 100.0
+interval = 23
+max_log_volume = 0.04
+seed = 17
+[run]
+steps = 1
+neighbor_skin = 0.3
+initial_temperature = 100.0
+restore_file = "mechanical.chk"
+restart_mode = "state_only"
+"#;
+    let mut config = InputConfig::from_str(input).unwrap();
+    save(
+        dir.join("mechanical.chk"),
+        &Checkpoint {
+            atoms: 6,
+            step: 0,
+            time: 0.,
+            box_size: SimBox::cubic(16.),
+            positions: vec![
+                5., 2., 2., 6., 2., 2., 5., 3., 2., 6.5, 2., 2., 7.5, 2., 2., 6.5, 3., 2.,
+            ],
+            velocities: vec![0.; 18],
+            continuation: None,
+        },
+    )
+    .unwrap();
+    let sim = Simulation::from_config_without_outputs(&config, dir).unwrap();
+    sim.write_checkpoint(&dir.join("canonical.chk")).unwrap();
+    config.run.restart_mode = RestartMode::Continue;
+    config.run.restore_file = Some("canonical.chk".into());
+    let mut direct = Simulation::from_config_without_outputs(&config, dir).unwrap();
+    let expected = direct.run().unwrap().final_energies.potential;
+    assert!(expected < -0.2);
+
+    for shift in [16e9, -16e9] {
+        let mut cp = load_with_stress(dir.join("canonical.chk")).unwrap();
+        let anchor = &mut cp.mechanical.continuation.as_mut().unwrap().barostat["runner"]
+            ["neighbor_anchor"]["positions"];
+        for x in [9, 12, 15] {
+            anchor[x] = (anchor[x].as_f64().unwrap() + shift).into();
+        }
+        save_with_stress(dir.join("alias.chk"), &cp).unwrap();
+        config.run.restore_file = Some("alias.chk".into());
+        let mut resumed = Simulation::from_config_without_outputs(&config, dir).unwrap();
+        let observed = resumed.run().unwrap().final_energies.potential;
+        assert_eq!(
+            observed.to_bits(),
+            expected.to_bits(),
+            "shift {shift}, energy {observed}"
+        );
+    }
 }

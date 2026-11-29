@@ -19,7 +19,11 @@ fn fixture() -> System {
 }
 
 fn backend(system: &System) -> Option<GpuResidentNve> {
-    let resident = GpuResidentNve::new(system, 1.0, 1.0, 1.5, 0.001).unwrap();
+    backend_with(system, 1.0, 0.001)
+}
+
+fn backend_with(system: &System, epsilon: f64, dt: f64) -> Option<GpuResidentNve> {
+    let resident = GpuResidentNve::new(system, 1.0, epsilon, 1.5, dt).unwrap();
     if resident.is_none() {
         assert!(
             std::env::var_os("MODENA_REQUIRE_GPU").is_none(),
@@ -202,4 +206,56 @@ fn resident_energy_history_handles_representable_energy_at_large_velocity() {
     let record = resident.advance_with_energy(1).unwrap()[0];
     let expected = resident.observe().unwrap().kinetic;
     assert!((record.kinetic - expected).abs() <= 2e-6 * expected);
+}
+
+#[test]
+fn resident_rejects_epsilon_that_would_round_to_zero() {
+    let system = fixture();
+    for epsilon in [-1e-50, 1e-50] {
+        assert!(GpuResidentNve::new(&system, 1.0, epsilon, 1.5, 0.001).is_err());
+    }
+}
+
+#[test]
+fn resident_rejects_unrepresentable_sigma_square() {
+    let mut system = System::new(SimBox::cubic(4e19));
+    system.resize(1);
+    assert!(GpuResidentNve::new(&system, 2e19, 1.0, 1.8e19, 0.001).is_err());
+}
+
+#[test]
+fn resident_drift_preserves_coordinates_with_large_displacements() {
+    let mut system = System::new(SimBox::new(Vec3::new(4.0, 4.0, 5.0)));
+    system.resize(1);
+    let speed = f64::from(1_u32 << 26);
+    system.set_pos(0, Vec3::new(1.0, 2.0, 3.0));
+    system.set_vel(0, Vec3::new(speed, -speed, speed));
+    let Some(mut resident) = backend_with(&system, 0.0, 1.0) else {
+        return;
+    };
+    resident.advance_with_energy(1).unwrap();
+    assert_eq!(resident.observe().unwrap().positions, [1.0, 2.0, 2.0]);
+}
+
+#[test]
+fn resident_rejects_unrepresentable_initial_displacement() {
+    let mut system = System::new(SimBox::cubic(4.0));
+    system.resize(1);
+    system.set_vel(0, Vec3::new(2.0, 0.0, 0.0));
+    assert!(GpuResidentNve::new(&system, 1.0, 0.0, 1.5, f64::from(f32::MAX)).is_err());
+}
+
+#[test]
+fn resident_energy_history_reports_nonfinite_position_with_finite_energy() {
+    let mut system = System::new(SimBox::cubic(3e38));
+    system.resize(1);
+    system.set_pos(0, Vec3::new(2e38, 0.0, 0.0));
+    system.set_vel(0, Vec3::new(1.0, 0.0, 0.0));
+    let Some(mut resident) = backend_with(&system, 0.0, 2e38) else {
+        return;
+    };
+    assert!(resident.advance_with_energy(1).is_err());
+    assert_eq!(resident.step(), 1);
+    assert_eq!(resident.transfers().readback_bytes, 12);
+    assert!(resident.observe().is_err());
 }

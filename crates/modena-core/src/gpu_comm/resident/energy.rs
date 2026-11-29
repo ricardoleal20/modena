@@ -21,18 +21,22 @@ struct History {
 @group(0) @binding(1) var<storage, read> velocity: array<f32>;
 @group(0) @binding(2) var<storage, read> aux: array<f32>;
 @group(0) @binding(3) var<storage, read_write> history: History;
-var<workgroup> partial: array<vec3<f32>, 64>;
+@group(0) @binding(4) var<storage, read> position: array<f32>;
+var<workgroup> partial: array<vec4<f32>, 64>;
 
 @compute @workgroup_size(64)
 fn record_energy(@builtin(local_invocation_index) lane: u32) {
     let n = u32(params[0].x);
     let kinetic_scale = params[0].w;
-    var sum = vec3<f32>(0.0);
+    var sum = vec4<f32>(0.0);
     for (var atom = lane; atom < n; atom += 64u) {
         let i = 3u * atom;
         // Scale before squaring so small masses can offset large velocities.
         let v = kinetic_scale * vec3<f32>(velocity[i], velocity[i + 1u], velocity[i + 2u]);
-        sum += vec3<f32>(dot(v, v), aux[atom], aux[n + atom]);
+        let p = vec3<f32>(position[i], position[i + 1u], position[i + 2u]);
+        let exponent_mask = vec3<u32>(0x7f800000u);
+        let invalid = any((bitcast<vec3<u32>>(p) & exponent_mask) == exponent_mask);
+        sum += vec4<f32>(dot(v, v), aux[atom], aux[n + atom], select(0.0, 1.0, invalid));
     }
     partial[lane] = sum;
     workgroupBarrier();
@@ -44,7 +48,9 @@ fn record_energy(@builtin(local_invocation_index) lane: u32) {
     }
     if (lane == 0u) {
         let total = partial[0u];
-        history.records[history.next] = Energy(total.x, total.y, total.z);
+        // Encode invalid position state without enlarging the readback record.
+        let kinetic = select(total.x, bitcast<f32>(0x7f800000u), total.w != 0.0);
+        history.records[history.next] = Energy(kinetic, total.y, total.z);
         history.next += 1u;
     }
 }
@@ -63,6 +69,7 @@ impl EnergyHistory {
         params: &wgpu::Buffer,
         velocity: &wgpu::Buffer,
         aux: &wgpu::Buffer,
+        position: &wgpu::Buffer,
     ) -> Self {
         let values = STEPS_PER_SUBMISSION * ENERGY_COMPONENTS;
         let history = buffer(
@@ -92,7 +99,7 @@ impl EnergyHistory {
         let group = bind_group(
             device,
             &pipeline.get_bind_group_layout(0),
-            [params, velocity, aux, &history],
+            [params, velocity, aux, &history, position],
         );
         Self {
             history,

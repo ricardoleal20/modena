@@ -16,14 +16,40 @@ const VERLET: &str = r#"
 @group(0) @binding(2) var<storage, read_write> velocity: array<f32>;
 @group(0) @binding(3) var<storage, read> force: array<f32>;
 
+fn reduce_displacement(displacement: f32, edge: f32) -> f32 {
+    var remainder = abs(displacement);
+    if ((bitcast<u32>(remainder) & 0x7f800000u) == 0x7f800000u) {
+        return displacement;
+    }
+    // Subtract powers of two times the edge to retain the remainder when the
+    // quotient is too large to keep its low bits in f32.
+    var tile = edge;
+    let half_displacement = 0.5 * remainder;
+    while (tile <= half_displacement) {
+        tile *= 2.0;
+    }
+    while (tile >= edge) {
+        if (remainder >= tile) {
+            remainder -= tile;
+        }
+        tile *= 0.5;
+    }
+    return select(remainder, -remainder, displacement < 0.0);
+}
+
 @compute @workgroup_size(64)
 fn kick_drift(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (gid.x >= u32(params[0].x)) { return; }
     for (var axis = 0u; axis < 3u; axis += 1u) {
         let i = 3u * gid.x + axis;
         let v = velocity[i] + params[0].z * force[i];
-        let p = position[i] + params[0].y * v;
         let edge = params[1][axis];
+        var displacement = params[0].y * v;
+        if (abs(displacement) >= edge) {
+            // Full cells can be discarded before the sum rounds away the position.
+            displacement = reduce_displacement(displacement, edge);
+        }
+        let p = position[i] + displacement;
         velocity[i] = v;
         position[i] = p - edge * floor(p / edge);
     }
@@ -105,12 +131,12 @@ fn buffer(device: &wgpu::Device, label: &str, count: usize, usage: BufferUsages)
     })
 }
 
-fn bind_group(
+fn bind_group<const N: usize>(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
-    buffers: [&wgpu::Buffer; 4],
+    buffers: [&wgpu::Buffer; N],
 ) -> wgpu::BindGroup {
-    let entries = std::array::from_fn::<_, 4, _>(|i| wgpu::BindGroupEntry {
+    let entries = std::array::from_fn::<_, N, _>(|i| wgpu::BindGroupEntry {
         binding: i as u32,
         resource: buffers[i].as_entire_binding(),
     });
@@ -190,9 +216,19 @@ impl GpuResidentNve {
                 "requires a fixed orthorhombic single-species state of 1 to 8192 free atoms",
             ));
         }
-        let [sigma, epsilon, cutoff, dt, mass, bx, by, bz] = [
+        let narrowed_epsilon = epsilon as f32;
+        if !epsilon.is_finite()
+            || epsilon < 0.0
+            || !narrowed_epsilon.is_finite()
+            || (epsilon > 0.0 && narrowed_epsilon == 0.0)
+        {
+            return Err(invalid(
+                "epsilon must be nonnegative and representable in f32",
+            ));
+        }
+        let epsilon = narrowed_epsilon;
+        let [sigma, cutoff, dt, mass, bx, by, bz] = [
             sigma,
-            epsilon,
             cutoff,
             dt,
             system.masses[0],
@@ -204,12 +240,22 @@ impl GpuResidentNve {
         if [sigma, cutoff, dt, mass, bx, by, bz]
             .into_iter()
             .any(|v| !v.is_finite() || v <= 0.0)
-            || !epsilon.is_finite()
-            || epsilon < 0.0
             || [bx, by, bz].into_iter().any(|v| v <= 2.0 * cutoff)
             || system.masses.iter().any(|&m| m != system.masses[0])
         {
             return Err(invalid("requires positive representable parameters, equal masses and edges exceeding twice the cutoff"));
+        }
+        if [sigma * sigma, cutoff * cutoff]
+            .into_iter()
+            .any(|value| !value.is_finite() || value <= 0.0)
+        {
+            return Err(invalid(
+                "squared sigma and cutoff must be positive and representable in f32",
+            ));
+        }
+        let half_kick_scale = 0.5 * dt / mass;
+        if !half_kick_scale.is_finite() || half_kick_scale <= 0.0 {
+            return Err(invalid("half-kick scale is unrepresentable"));
         }
         let positions: Vec<f32> = system
             .positions
@@ -220,6 +266,9 @@ impl GpuResidentNve {
         let velocities: Vec<f32> = system.velocities.iter().map(|&v| v as f32).collect();
         if positions.iter().chain(&velocities).any(|v| !v.is_finite()) {
             return Err(invalid("initial position or velocity is unrepresentable"));
+        }
+        if velocities.iter().any(|&v| !(dt * v).is_finite()) {
+            return Err(invalid("initial unforced displacement is unrepresentable"));
         }
         let Some(model) = GpuPairForceModel::new(sigma.into(), epsilon.into(), cutoff.into())
         else {
@@ -233,24 +282,17 @@ impl GpuResidentNve {
             bz,
             ..model.params
         };
+        if !params.u_rc.is_finite() || !params.f_rc.is_finite() {
+            return Err(invalid("shifted-force constants are unrepresentable"));
+        }
         model
             .queue
             .write_buffer(&model.uniform, 0, bytemuck::bytes_of(&params));
         let kinetic_scale = (f64::from(mass) * 0.5).sqrt() as f32;
         let integration = IntegratorParams {
-            step: [n as f32, dt, 0.5 * dt / mass, kinetic_scale],
+            step: [n as f32, dt, half_kick_scale, kinetic_scale],
             cell: [bx, by, bz, 0.0],
         };
-        if !integration.step[2].is_finite() || integration.step[2] <= 0.0 {
-            return Err(invalid("half-kick scale is unrepresentable"));
-        }
-        if [params.cutoff2, params.u_rc, params.f_rc]
-            .into_iter()
-            .any(|value| !value.is_finite())
-            || params.cutoff2 <= 0.0
-        {
-            return Err(invalid("shifted-force constants are unrepresentable"));
-        }
         let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("modena resident Verlet parameters"),
             contents: bytemuck::bytes_of(&integration),
@@ -319,7 +361,7 @@ impl GpuResidentNve {
         };
         let kick_drift = pipeline("kick_drift");
         let kick = pipeline("kick");
-        let energy_history = EnergyHistory::new(device, &uniform, &velocity, &aux);
+        let energy_history = EnergyHistory::new(device, &uniform, &velocity, &aux, &position);
         let mut first = device.create_command_encoder(&Default::default());
         dispatch(&mut first, &model.pipeline, &pair_group, n);
         model.queue.submit([first.finish()]);
@@ -405,7 +447,7 @@ impl GpuResidentNve {
                 self.transfers.readback_bytes.saturating_add(byte_count);
             if !finite {
                 return Err(invalid(&format!(
-                    "nonfinite energy in batch ending at step {}",
+                    "nonfinite state or energy in batch ending at step {}",
                     self.step
                 )));
             }

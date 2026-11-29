@@ -77,7 +77,50 @@ def input_deck(family, settings, pseudo_name, *, structure=None):
     ])
 
 
-def read_result(xml):
+def verify_xml_input(root, settings, pseudo_name, geometry):
+    source = root.find("input")
+    if source is None:
+        raise ValueError("missing PWSCF input metadata")
+    pack = source.find("k_points_IBZ/monkhorst_pack")
+    smearing = source.find("bands/smearing")
+    if (pack is None or smearing is None or smearing.text != "fd"
+            or float(smearing.get("degauss", "nan")) * 2 != 0.015
+            or any(pack.get(f"nk{i}") != str(settings.mesh) or pack.get(f"k{i}") != "1"
+                   for i in range(1, 4))
+            or source.findtext("control_variables/calculation") != "scf"
+            or source.findtext("dft/functional") != "PBE"
+            or source.findtext("bands/occupations") != "smearing"
+            or float(source.findtext("bands/tot_charge", "nan")) != 0.0
+            or any(source.findtext(f"spin/{field}") != "false"
+                   for field in ("lsda", "noncolin", "spinorbit"))):
+        raise ValueError("PWSCF XML reported different grid or electronic conditions")
+    cutoffs = (("basis/ecutwfc", settings.ecutwfc), ("basis/ecutrho", settings.ecutrho),
+               ("electron_control/conv_thr", settings.scf_threshold))
+    if any(not math.isclose(2 * float(source.findtext(path, "nan")), expected, rel_tol=1e-12)
+           for path, expected in cutoffs):
+        raise ValueError("PWSCF XML reported different cutoffs or SCF tolerance")
+    cell, positions = geometry
+    for stage in ("input", "output"):
+        species = root.findall(f"{stage}/atomic_species/species")
+        if (len(species) != 1 or species[0].get("name") != "Al"
+                or species[0].findtext("pseudo_file") != pseudo_name):
+            raise ValueError("PWSCF XML reported different atomic species or pseudopotential")
+        structure = root.find(f"{stage}/atomic_structure")
+        if structure is None or structure.get("nat") != str(len(positions)):
+            raise ValueError("PWSCF XML reported a different atom count")
+        atoms = structure.findall("atomic_positions/atom")
+        if [atom.get("name") for atom in atoms] != ["Al"] * len(positions):
+            raise ValueError("PWSCF XML reported different atom types")
+        rows = [structure.findtext(f"cell/a{i}", "") for i in range(1, 4)]
+        rows.extend(atom.text or "" for atom in atoms)
+        for row, expected in zip(rows, (*cell, *positions), strict=True):
+            values = [BOHR_ANGSTROM * float(value) for value in row.split()]
+            if len(values) != 3 or any(not math.isclose(x, y, abs_tol=1e-8, rel_tol=0)
+                                       for x, y in zip(values, expected, strict=True)):
+                raise ValueError(f"PWSCF XML {stage} geometry differs from the frozen deck")
+
+
+def read_result(xml, settings, pseudo_name, geometry):
     root = ET.parse(xml).getroot()
     creator = root.find("general_info/creator")
     if creator is None or creator.attrib.get("NAME") != "PWSCF" or "VERSION" not in creator.attrib:
@@ -86,6 +129,7 @@ def read_result(xml):
         "output/convergence_info/scf_conv/convergence_achieved"
     ) != "true":
         raise ValueError("PWSCF did not report successful SCF convergence")
+    verify_xml_input(root, settings, pseudo_name, geometry)
 
     def finite(path):
         values = [float(token) for token in root.findtext(path, "").split()]
@@ -140,7 +184,8 @@ def run_case(binary, pseudo, campaign, family, identifier, settings, timeout, *,
         if "JOB DONE." not in stdout.read_text(encoding="utf-8"):
             raise ValueError("incomplete PWSCF stdout")
         schema = case / "scratch" / "al.save" / "data-file-schema.xml"
-        row.update(read_result(schema))
+        geometry = STRUCTURES[family] if structure is None else structure
+        row.update(read_result(schema, settings, pseudo.name, geometry))
         row["xml_sha256"] = sha256(schema)
     except (OSError, ValueError, ET.ParseError, subprocess.TimeoutExpired) as error:
         row["failure"] = str(error)

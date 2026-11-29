@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from b10_al_dataset import geometry_hash
-from b10_qe_reference import EV_PER_ANGSTROM3_TO_GPA, sha256
+from b10_qe_reference import EV_PER_ANGSTROM3_TO_GPA, convergence, sha256
 
 CUTOFF = 5.8
 CENTERS = np.linspace(2.2, 5.6, 18)
@@ -163,11 +163,30 @@ def load_groups(dataset):
     return groups
 
 
-def reference_passed(manifest, validation):
+def reference_passed(manifest, labels, validation):
     required = manifest["checks"]
-    comparisons = validation["comparisons"]
-    return bool(required) and set(comparisons) == set(required) and all(
-        comparisons[id_]["label"]["outcome"] == "passed" for id_ in required
+    if not required or len(required) != len(set(required)):
+        return False
+    controls = {}
+    for identifier in required:
+        rows = labels.get(identifier, {})
+        pair = {}
+        for field, name, setting in (("label", "label", "main_settings"),
+                                     ("validation", "high", "validation_settings")):
+            row = rows.get(field, {})
+            if "failure" in row or row.get("settings") != manifest[setting]:
+                return False
+            stress = np.asarray(row["stress_gpa_tensile_positive"])
+            forces = np.asarray(row["forces_ev_per_angstrom"])
+            if (stress.shape != (3, 3) or forces.shape != (4, 3)
+                    or not np.all(np.isfinite(stress)) or not np.all(np.isfinite(forces))
+                    or not math.isfinite(row["free_energy_ev"])):
+                return False
+            pair[name] = row
+        controls[identifier] = pair
+    computed = convergence(controls)
+    return computed == validation and all(
+        rows["label"]["outcome"] == "passed" for rows in computed["comparisons"].values()
     )
 
 
@@ -181,15 +200,17 @@ def main():
     multiplier, calibration_scores = calibrate(model, groups["calibration"])
     validation_file = args.dataset / "convergence.json"
     validation = json.loads(validation_file.read_text(encoding="utf-8"))
+    labels_file = args.dataset / "labels.json"
+    labels = json.loads(labels_file.read_text(encoding="utf-8"))
     manifest_file = args.dataset / "manifest.json"
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
     args.output.mkdir()
     report = {
         "dataset_sha256": sha256(manifest_file),
-        "labels_sha256": sha256(args.dataset / "labels.json"),
+        "labels_sha256": sha256(labels_file),
         "high_setting_validation_sha256": sha256(validation_file),
         "high_setting_validation": validation,
-        "dft_reference_passed": reference_passed(manifest, validation),
+        "dft_reference_passed": reference_passed(manifest, labels, validation),
         "cutoff_angstrom": CUTOFF, "centers_angstrom": CENTERS.tolist(), "width_angstrom": WIDTH,
         "ridge": RIDGE, "bootstrap_seed": BOOTSTRAP_SEED, "members": model[1].tolist(),
         "observable_scales": SCALES.tolist(),

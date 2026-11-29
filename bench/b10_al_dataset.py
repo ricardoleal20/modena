@@ -75,12 +75,16 @@ def load_controls(sources, geometries, binary_hash, pseudo):
     label_source, validation_source = sources
     identities = {identifier: geometry_hash(geometry) for identifier, geometry in geometries.items()}
     proof_files = [source / "manifest.json" for source in sources]
-    for path in proof_files:
-        manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifests = [json.loads(path.read_text(encoding="utf-8")) for path in proof_files]
+    for path, manifest in zip(proof_files, manifests, strict=True):
         if (manifest["pw_x_sha256"] != binary_hash or manifest["pseudo_sha256"] != AL_PSEUDO_SHA256
                 or manifest["controls"] != identities):
             raise ValueError(f"precision campaign inputs differ at {path}")
     results_files = [source / "results.json" for source in sources]
+    first, second = manifests
+    if (any(first[key] != second[key] for key in ("dataset_manifest_sha256", "labels_sha256"))
+            or second["previous_results_sha256"] != sha256(results_files[0])):
+        raise ValueError("refined validation does not identify the supplied label sweep")
     label_results, validation_results = [json.loads(path.read_text(encoding="utf-8"))
                                          for path in results_files]
     validated = {}
@@ -100,7 +104,8 @@ def load_controls(sources, geometries, binary_hash, pseudo):
                     or sha256(deck) != row["input_sha256"] or sha256(xml) != row["xml_sha256"]
                     or sha256(stdout) != row["stdout_sha256"]
                     or "JOB DONE." not in stdout.read_text(encoding="utf-8")
-                    or any(row[key] != value for key, value in read_result(xml).items())):
+                    or any(row[key] != value for key, value in
+                           read_result(xml, expected, pseudo.name, geometry).items())):
                 raise ValueError(f"incompatible archived precision control at {artifact}")
             validated[identifier, role] = (row, artifact)
     report = convergence({identifier: {"high": validated[identifier, "validation"][0],

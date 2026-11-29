@@ -26,9 +26,10 @@ def write_record(path, data):
 def run(dataset, model_path, binary, pseudo, directory):
     original = json.loads(model_path.read_text(encoding="utf-8"))
     manifest_file = dataset / "manifest.json"
+    labels_file = dataset / "labels.json"
     validation_file = dataset / "convergence.json"
     if (original["dataset_sha256"] != sha256(manifest_file)
-            or original["labels_sha256"] != sha256(dataset / "labels.json")
+            or original["labels_sha256"] != sha256(labels_file)
             or original["high_setting_validation_sha256"] != sha256(validation_file)):
         raise ValueError("baseline model, labels or validation identities differ")
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
@@ -36,7 +37,8 @@ def run(dataset, model_path, binary, pseudo, directory):
     comparison_settings = Settings(**manifest["validation_settings"])
     if manifest["pw_x_sha256"] != sha256(binary) or manifest["pseudopotential_sha256"] != sha256(pseudo):
         raise ValueError("acquisition runtime or pseudopotential differs from the training labels")
-    validated = reference_passed(manifest, json.loads(validation_file.read_text(encoding="utf-8")))
+    validated = reference_passed(manifest, json.loads(labels_file.read_text(encoding="utf-8")),
+                                 json.loads(validation_file.read_text(encoding="utf-8")))
     model = original["training_energy_offset_ev_per_atom"], np.asarray(original["members"])
     factor = original["calibration_multiplier"]
     candidates = []
@@ -97,7 +99,7 @@ def run(dataset, model_path, binary, pseudo, directory):
         "members": updated[1].tolist(), "training_energy_offset_ev_per_atom": updated[0],
         "evaluation": {name: assess(updated, scale, groups[name]) for name in ("test", "out_of_domain")},
     })
-    return 0
+    return int(status != "selected_snapshot_inside_budget")
 
 
 def main():

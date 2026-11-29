@@ -34,6 +34,8 @@ def maximum_bond_error(positions, edge_angstrom):
     import numpy as np
 
     water = np.asarray(positions).reshape(WATERS, 3, 3)
+    if not math.isfinite(edge_angstrom) or edge_angstrom <= 0.0 or not np.all(np.isfinite(water)):
+        raise ValueError("bond check requires finite atom coordinates and a positive finite box edge")
     delta = water[:, [1, 2, 2]] - water[:, [0, 0, 1]]
     delta -= edge_angstrom * np.rint(delta / edge_angstrom)
     expected = [1.0, 1.0, 2.0 * math.sin(math.radians(109.47) / 2.0)]

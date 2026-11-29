@@ -1,5 +1,7 @@
 # B04 implementation and verification record
 
+The [natural-rebuild follow-up](scientific-hardening/B04-NATURAL-REBUILDS.md) measures gains on moderate cells at 2,048 and 8,192 atoms with a Verlet skin and reports the remaining small-cell and fallback limits.
+
 B04 numerical work started in isolated `ricardo/b04-periodic-neighbors`,
 initially based on reviewed B03 source `0c54db355b830c49e687e97e2e9aa8502bbaa5d1`.
 Its initial core tree was `39b46c7496c6820219056fe38a821378a32633e8`, identical

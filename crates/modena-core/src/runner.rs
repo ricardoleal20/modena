@@ -458,7 +458,12 @@ impl Simulation {
                         Some(t) => t.restore_state(&state.thermostat)?,
                         None => NoneThermostat.restore_state(&state.thermostat)?,
                     }
-                    barostat.restore_state(&state.barostat)?;
+                    barostat.restore_runner_state(
+                        &state.barostat,
+                        cp.step,
+                        &system,
+                        &mut neighbors,
+                    )?;
                     if saved_stress.is_some()
                         && (integrator.checkpoint_state()? != state.integrator
                             || thermostat
@@ -467,7 +472,8 @@ impl Simulation {
                                 .transpose()?
                                 .unwrap_or_default()
                                 != state.thermostat
-                            || barostat.checkpoint_state()? != state.barostat)
+                            || barostat.checkpoint_runner_state(cp.step, &system, &neighbors)?
+                                != state.barostat)
                     {
                         return Err(ModenaError::Config(
                             "unrecognized or inconsistent v3 controller state".into(),
@@ -489,6 +495,7 @@ impl Simulation {
                 RestartMode::StateOnly => {
                     // State-only intentionally resets extended/RNG state; impose
                     // the new protocol's constraint manifold before force caching.
+                    barostat.set_runner_epoch_start(cp.step);
                     if let Some(c) = &constraints {
                         c.settle(&mut system, 1e-10)?;
                         let reference = system.positions.clone();
@@ -714,7 +721,11 @@ impl Simulation {
                     Some(t) => t.checkpoint_state()?,
                     None => NoneThermostat.checkpoint_state()?,
                 },
-                barostat: self.barostat.checkpoint_state()?,
+                barostat: self.barostat.checkpoint_runner_state(
+                    self.current_step,
+                    &self.system,
+                    &self.neighbors,
+                )?,
             }),
         };
         let solver = ConstraintSolverOptions::DEFAULT;

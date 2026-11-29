@@ -1,5 +1,5 @@
 use modena_core::io::input::{BarostatSpec, RestartMode};
-use modena_core::io::restart::{load_with_stress, save};
+use modena_core::io::restart::{load_with_stress, save, save_with_stress};
 use modena_core::runner::{Ensemble, PressureStatus};
 use modena_core::stress::{MissingTensorReason, TensorAvailability, ValidationStatus};
 use modena_core::{InputConfig, RunEvent, SimBox, Simulation};
@@ -264,4 +264,119 @@ fn molecular_spme_checkpoint_continuation_and_pressure_are_exact() {
         std::fs::read(dir.join("direct.chk")).unwrap(),
         std::fs::read(dir.join("resumed.chk")).unwrap()
     );
+}
+
+#[test]
+fn molecular_restart_rejects_tampered_phase_and_preserves_state_only_epoch() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let mut config = InputConfig::from_str(WATER).unwrap();
+    config.run.steps = 11;
+    let mut sim = Simulation::from_config_without_outputs(&config, dir).unwrap();
+    sim.run().unwrap();
+    sim.write_checkpoint(&dir.join("step11.chk")).unwrap();
+    let mut modified = load_with_stress(dir.join("step11.chk")).unwrap();
+    modified.mechanical.continuation.as_mut().unwrap().barostat["elapsed_steps"] = 10_u64.into();
+    save_with_stress(dir.join("corrupt-phase.chk"), &modified).unwrap();
+    config.run.restore_file = Some("corrupt-phase.chk".into());
+    assert!(setup_error(&config, dir).contains("molecular MC checkpoint step"));
+
+    let mut modified = load_with_stress(dir.join("step11.chk")).unwrap();
+    modified.mechanical.continuation.as_mut().unwrap().barostat["runner"]["neighbor_anchor"]
+        ["skin"] = 0.1.into();
+    save_with_stress(dir.join("corrupt-neighbors.chk"), &modified).unwrap();
+    config.run.restore_file = Some("corrupt-neighbors.chk".into());
+    assert!(setup_error(&config, dir).contains("neighbor policy differs"));
+
+    config.run.restart_mode = RestartMode::StateOnly;
+    config.run.restore_file = Some("corrupt-phase.chk".into());
+    config.run.steps = 1;
+    let mut restarted = Simulation::from_config_without_outputs(&config, dir).unwrap();
+    restarted.run().unwrap();
+    restarted.write_checkpoint(&dir.join("epoch.chk")).unwrap();
+    let epoch = load_with_stress(dir.join("epoch.chk")).unwrap();
+    let state = &epoch.mechanical.continuation.as_ref().unwrap().barostat;
+    assert_eq!(epoch.mechanical.step, 12);
+    assert_eq!(state["runner"]["epoch_start_step"], 11);
+    assert_eq!(state["elapsed_steps"], 1);
+    assert_eq!(state["attempted"], 0);
+    save(dir.join("epoch-v2.chk"), &epoch.mechanical).unwrap();
+
+    config.run.restart_mode = RestartMode::Continue;
+    config.run.steps = 2;
+    for (input, output) in [
+        ("epoch.chk", "next-v3.chk"),
+        ("epoch-v2.chk", "next-v2.chk"),
+    ] {
+        config.run.restore_file = Some(input.into());
+        let mut resumed = Simulation::from_config_without_outputs(&config, dir).unwrap();
+        resumed.run().unwrap();
+        resumed.write_checkpoint(&dir.join(output)).unwrap();
+    }
+    assert_eq!(
+        std::fs::read(dir.join("next-v3.chk")).unwrap(),
+        std::fs::read(dir.join("next-v2.chk")).unwrap()
+    );
+}
+
+#[test]
+fn molecular_restart_preserves_pair_order_after_a_skin_reused_bin_crossing() {
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(1)
+        .build()
+        .unwrap();
+    pool.install(|| {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let input = WATER
+            .replace(
+                "[electrostatics]\nmethod = \"spme\"\nkappa = 0.4\nreal_cutoff = 4.0\nkspace_cutoff = 2.0\n",
+                "",
+            )
+            .replace("n_waters = 8", "n_waters = 125")
+            .replace("density = 0.3", "density = 0.65")
+            .replace("cutoff = 4.0", "cutoff = 3.65")
+            .replace("epsilon = 0.0", "epsilon = 0.01")
+            .replace("dt = 0.0001", "dt = 0.001")
+            .replace("interval = 2", "interval = 23")
+            .replace("steps = 20", "steps = 2\nneighbor_skin = 0.55");
+        let mut config = InputConfig::from_str(&input).unwrap();
+        let mut direct = Simulation::from_config_without_outputs(&config, dir).unwrap();
+        direct.run().unwrap();
+        direct.write_checkpoint(&dir.join("two.chk")).unwrap();
+        config.run.steps = 1;
+        let mut first = Simulation::from_config_without_outputs(&config, dir).unwrap();
+        first.run().unwrap();
+        first.write_checkpoint(&dir.join("one.chk")).unwrap();
+        let seam = load_with_stress(dir.join("one.chk")).unwrap();
+        let anchor = &seam.mechanical.continuation.as_ref().unwrap().barostat["runner"]
+            ["neighbor_anchor"];
+        let list_cutoff = anchor["cutoff"].as_f64().unwrap() + anchor["skin"].as_f64().unwrap();
+        let edge = seam.mechanical.box_size.size.0[0];
+        let bins = (edge / list_cutoff).floor();
+        assert_eq!(bins, 4.);
+        let bin = |x: f64| (x / (edge / bins)).floor();
+        assert!(anchor["positions"]
+            .as_array().unwrap().iter()
+            .zip(&seam.mechanical.positions)
+            .any(|(reference, &current)| bin(reference.as_f64().unwrap()) != bin(current)));
+        config.run.restore_file = Some("one.chk".into());
+        let mut resumed = Simulation::from_config_without_outputs(&config, dir).unwrap();
+        resumed.run().unwrap();
+        resumed.write_checkpoint(&dir.join("one-plus-one.chk")).unwrap();
+        let direct = load_with_stress(dir.join("two.chk")).unwrap();
+        let resumed = load_with_stress(dir.join("one-plus-one.chk")).unwrap();
+        let direct_forces = &direct.mechanical.continuation.as_ref().unwrap().forces;
+        let resumed_forces = &resumed.mechanical.continuation.as_ref().unwrap().forces;
+        let differing = direct_forces
+            .iter()
+            .zip(resumed_forces)
+            .filter(|(a, b)| a.to_bits() != b.to_bits())
+            .count();
+        assert_eq!(differing, 0, "different stored force components");
+        assert_eq!(
+            std::fs::read(dir.join("two.chk")).unwrap(),
+            std::fs::read(dir.join("one-plus-one.chk")).unwrap()
+        );
+    });
 }

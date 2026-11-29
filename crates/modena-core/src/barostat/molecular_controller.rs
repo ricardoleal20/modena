@@ -3,13 +3,13 @@ use crate::constraints::Constraints;
 use crate::error::{ModenaError, Result};
 use crate::force_model::{ForceModel, Virial};
 use crate::io::input::BarostatSpec;
-use crate::neighbor::NeighborList;
+use crate::neighbor::{NeighborAnchor, NeighborList};
 use crate::stress::{endpoint_pressure, ModelEvaluation, TensorAvailability};
 use crate::system::System;
 use crate::thermostat::{checkpoint_rng, restore_rng, state_error, validate_state_parameters};
 use chacha20::ChaCha12Rng;
 use rand::{distr::Open01, RngExt, SeedableRng};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 /// Canonical isotropic box moves for a disjoint system of native rigid waters.
@@ -27,6 +27,7 @@ pub struct MolecularMonteCarloBarostat {
     attempted: usize,
     accepted: usize,
     elapsed_steps: usize,
+    epoch_start_step: usize,
 }
 
 #[derive(Serialize)]
@@ -37,6 +38,20 @@ struct MolecularDomain {
     cutoff: f64,
     constraints: Constraints,
     masses: Vec<f64>,
+}
+
+struct RestoredController {
+    accepted: usize,
+    attempted: usize,
+    elapsed: usize,
+    rng: ChaCha12Rng,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct MolecularRunnerState {
+    epoch_start_step: usize,
+    neighbor_anchor: NeighborAnchor,
 }
 
 impl MolecularMonteCarloBarostat {
@@ -96,6 +111,7 @@ impl MolecularMonteCarloBarostat {
             attempted: 0,
             accepted: 0,
             elapsed_steps: 0,
+            epoch_start_step: 0,
         })
     }
 
@@ -174,11 +190,10 @@ impl Barostat for MolecularMonteCarloBarostat {
                     None
                 }
                 Some(mut trial) => {
-                    let mut trial_neighbors = neighbors.clone();
-                    trial_neighbors.force_rebuild(&trial);
-                    let evaluation = self
-                        .spare_model
-                        .evaluate(&mut trial, &mut trial_neighbors)?;
+                    let (evaluation, trial_neighbors) = neighbors
+                        .evaluate_staged(&mut trial, |system, list| {
+                            self.spare_model.evaluate(system, list)
+                        })?;
                     validate_evaluation(&trial, &evaluation, "trial")?;
                     let old_v = system.box_size.volume();
                     let new_v = trial.box_size.volume();
@@ -235,6 +250,72 @@ impl Barostat for MolecularMonteCarloBarostat {
     }
 
     fn restore_state(&mut self, state: &Value) -> Result<()> {
+        let restored = self.read_state(state)?;
+        self.commit_restored(restored);
+        Ok(())
+    }
+
+    fn set_runner_epoch_start(&mut self, step: usize) {
+        self.epoch_start_step = step;
+    }
+
+    fn checkpoint_runner_state(
+        &self,
+        step: usize,
+        system: &System,
+        neighbors: &NeighborList,
+    ) -> Result<Value> {
+        validate_phase(self.epoch_start_step, self.elapsed_steps, step)?;
+        let mut state = self.checkpoint_state()?;
+        let runner = MolecularRunnerState {
+            epoch_start_step: self.epoch_start_step,
+            neighbor_anchor: neighbors.checkpoint_anchor(system)?,
+        };
+        state["runner"] =
+            serde_json::to_value(runner).map_err(|error| state_error(&error.to_string()))?;
+        Ok(state)
+    }
+
+    fn restore_runner_state(
+        &mut self,
+        state: &Value,
+        step: usize,
+        system: &System,
+        neighbors: &mut NeighborList,
+    ) -> Result<()> {
+        let mut state = state.clone();
+        let runner = state
+            .as_object_mut()
+            .and_then(|state| state.remove("runner"))
+            .ok_or_else(|| state_error("missing molecular MC runner history"))?;
+        let runner: MolecularRunnerState =
+            serde_json::from_value(runner).map_err(|error| state_error(&error.to_string()))?;
+        let restored = self.read_state(&state)?;
+        validate_phase(runner.epoch_start_step, restored.elapsed, step)?;
+        // Native pair and optional electrostatic passes each call build.
+        // Each accepted proposal can add one prebuilt trial to that history.
+        let max_rebuilds = restored
+            .elapsed
+            .saturating_add(1)
+            .saturating_mul(2)
+            .saturating_add(restored.accepted);
+        if runner.neighbor_anchor.rebuild_count > max_rebuilds {
+            return Err(state_error("invalid molecular MC neighbor rebuild count"));
+        }
+        self.validate_runner_system(system)?;
+        let restored_neighbors =
+            neighbors.restore_anchor(system, runner.neighbor_anchor, |reference| {
+                self.geometry.validate_live(reference)
+            })?;
+        self.commit_restored(restored);
+        self.epoch_start_step = runner.epoch_start_step;
+        *neighbors = restored_neighbors;
+        Ok(())
+    }
+}
+
+impl MolecularMonteCarloBarostat {
+    fn read_state(&self, state: &Value) -> Result<RestoredController> {
         let mut expected = self.checkpoint_state()?;
         validate_state_parameters(
             state,
@@ -272,12 +353,29 @@ impl Barostat for MolecularMonteCarloBarostat {
             return Err(state_error("unrecognized molecular MC state"));
         }
 
-        self.accepted = accepted;
-        self.attempted = attempted;
-        self.elapsed_steps = elapsed;
-        self.rng = rng;
-        Ok(())
+        Ok(RestoredController {
+            accepted,
+            attempted,
+            elapsed,
+            rng,
+        })
     }
+
+    fn commit_restored(&mut self, restored: RestoredController) {
+        self.accepted = restored.accepted;
+        self.attempted = restored.attempted;
+        self.elapsed_steps = restored.elapsed;
+        self.rng = restored.rng;
+    }
+}
+
+fn validate_phase(epoch_start_step: usize, elapsed: usize, step: usize) -> Result<()> {
+    if epoch_start_step.checked_add(elapsed) != Some(step) {
+        return Err(state_error(
+            "molecular MC checkpoint step differs from the proposal phase",
+        ));
+    }
+    Ok(())
 }
 
 fn increment_accepted(accepted: usize) -> Result<usize> {

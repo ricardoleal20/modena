@@ -70,11 +70,23 @@ struct Case {
 
 impl Case {
     fn new(edge: f64, width: f64, interval: usize, effect: Effect) -> Self {
+        Self::with_proposal(edge, width, interval, effect, 0.4, negative_proposal_seed())
+    }
+
+    fn with_proposal(
+        edge: f64,
+        width: f64,
+        interval: usize,
+        effect: Effect,
+        skin: f64,
+        seed: u64,
+    ) -> Self {
         let mut system = System::new(SimBox::cubic(edge));
         system.resize(3);
-        system.set_pos(0, Vec3::new(1., 1., 1.));
-        system.set_pos(1, Vec3::new(2., 1., 1.));
-        system.set_pos(2, Vec3::new(1., 2., 1.));
+        system.masses[0] = 2.;
+        system.set_pos(0, Vec3::new(1.75, 1.75, 2.));
+        system.set_pos(1, Vec3::new(2.75, 1.75, 2.));
+        system.set_pos(2, Vec3::new(1.75, 2.75, 2.));
         system.set_constraint_count(3).unwrap();
         system.forces[0] = -19.;
         let constraints = Constraints {
@@ -95,7 +107,7 @@ impl Case {
             calls: spare_calls.clone(),
             effect,
         });
-        let mut neighbors = NeighborList::with_skin_exclusions(3., 0.4, &[(0, 1)]);
+        let mut neighbors = NeighborList::with_skin_exclusions(3., skin, &[(0, 1)]);
         neighbors.build(&system);
         let controller = MolecularMonteCarloBarostat::new(
             &system,
@@ -106,7 +118,7 @@ impl Case {
                 target_temperature: 1.,
                 max_log_volume: width,
                 interval,
-                seed: negative_proposal_seed(),
+                seed,
             },
         )
         .unwrap();
@@ -144,6 +156,41 @@ impl Case {
         assert_eq!(self.neighbors.pair_scales(), before.pair_scales());
         assert_eq!(self.active_calls.load(Ordering::Relaxed), 0);
         assert_eq!(self.spare_calls.load(Ordering::Relaxed), spare_calls);
+    }
+}
+
+#[test]
+fn molecular_dilute_expansion_crosses_the_grid_budget_transactionally() {
+    let (seed, unit_delta) = (0..)
+        .map(|seed| {
+            let mut rng = ChaCha12Rng::seed_from_u64(seed);
+            (seed, 2. * rng.sample::<f64, _>(Open01) - 1.)
+        })
+        .find(|(_, delta)| *delta > 0.5)
+        .unwrap();
+    let width = 3. * (64_f64 / 8.).ln() / unit_delta;
+    for skin in [0., 0.4] {
+        let mut rejected = Case::with_proposal(8., width, 1, Effect::Energy(1e100), skin, seed);
+        let old = rejected.system.clone();
+        let old_list = rejected.neighbors.clone();
+        assert!(rejected.step().unwrap().is_none());
+        rejected.check_unchanged(&old, &old_list, 1);
+        let mut accepted = Case::with_proposal(8., width, 1, Effect::Energy(-1e100), skin, seed);
+        let moved = accepted.step().unwrap().unwrap();
+        let edge = accepted.system.box_size.size.0[0];
+        let bins = (edge / (accepted.neighbors.cutoff() + skin)).floor();
+        assert!(bins.powi(3) > 4096.);
+        assert_eq!(
+            moved.endpoint.unwrap().volume,
+            accepted.system.box_size.volume()
+        );
+        assert_eq!(accepted.system.forces[0], 42.);
+        assert_eq!(accepted.neighbors.pairs(), &[(0, 2), (1, 2)]);
+        assert_eq!(
+            accepted.neighbors.rebuild_count(),
+            old_list.rebuild_count() + 1
+        );
+        assert_eq!(accepted.spare_calls.load(Ordering::Relaxed), 1);
     }
 }
 

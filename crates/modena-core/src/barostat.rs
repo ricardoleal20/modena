@@ -131,6 +131,27 @@ pub trait Barostat: Send {
     fn restore_state(&mut self, state: &Value) -> Result<()> {
         restore_stateless(state)
     }
+    /// Record the start step of the runner's freshly initialized controller.
+    fn set_runner_epoch_start(&mut self, _step: usize) {}
+    /// Save continuation state for a specific mechanical snapshot.
+    fn checkpoint_runner_state(
+        &self,
+        _step: usize,
+        _system: &System,
+        _neighbors: &NeighborList,
+    ) -> Result<Value> {
+        self.checkpoint_state()
+    }
+    /// Restore controller state and any associated neighbor history.
+    fn restore_runner_state(
+        &mut self,
+        state: &Value,
+        _step: usize,
+        _system: &System,
+        _neighbors: &mut NeighborList,
+    ) -> Result<()> {
+        self.restore_state(state)
+    }
 }
 
 /// No pressure coupling — NVE/NVT (constant volume).

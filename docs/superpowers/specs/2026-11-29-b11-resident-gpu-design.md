@@ -38,6 +38,6 @@ Rebuild the release ladder on `451b08d9` and execute the 2,048-atom, 200-step wo
 | Host GPU CSR | 0.9444 | 1.79× | 1.56–1.82× |
 | Resident GPU | 0.5268 | | |
 
-Every run reported Healthy conservation. The resident path uploaded zero bytes during the timed interval, with 92,512 mapped bytes across the compact history and final full-state observation and two compute submissions. The twelve resident GPU regression tests also passed with a hardware adapter required on the integrated core. The timings above describe the paired 2,048-atom case. The earlier ladder retains its own workload and host conditions.
+Every timed run reported the ladder's Healthy endpoint energy-drift verdict. The resident path uploaded zero bytes during the timed interval, with 92,512 mapped bytes across the compact history and final full-state observation and two compute submissions. The twelve resident GPU regression tests also passed with a hardware adapter required on the integrated core. The timings above describe the paired 2,048-atom case. The earlier ladder sampled three sizes while the B08 and B10 campaigns were active.
 
 Build and run with `RAYON_NUM_THREADS=1`. Invoke `gpu_ladder ENGINE 2048 200 1` for each engine and repeat the orders `cpu gpu-csr resident`, `resident gpu-csr cpu`, `gpu-csr resident cpu`, `cpu resident gpu-csr` and `resident cpu gpu-csr`. The executable hash, raw CSVs, device logs and paired statistics are in `target/b11-evidence/paired-integrated-451b08d9/`. The hardware test log is `target/b11-evidence/integrated-gpu-88aeb5cb.log`.

@@ -42,6 +42,9 @@ enum Command {
     Run {
         #[arg(short, long)]
         input: PathBuf,
+        /// Use the resident GPU velocity-Verlet path for a supported NVE input.
+        #[arg(long)]
+        resident_gpu: bool,
         /// Emit energy diagnostics (reduced energy/time) and run metadata JSON lines.
         #[arg(long)]
         diagnostics_json: bool,
@@ -88,11 +91,12 @@ fn main() -> Result<()> {
         }
         Command::Run {
             input,
+            resident_gpu,
             diagnostics_json,
         } => {
             println!("MODENA: loading {}", input.display());
             let start = Instant::now();
-            let summary = run_from_file(&input).context("simulation failed")?;
+            let summary = run_with_backend(&input, resident_gpu).context("simulation failed")?;
             let elapsed = start.elapsed();
             let e = &summary.final_energies;
             println!(
@@ -171,4 +175,24 @@ fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn run_with_backend(
+    input: &std::path::Path,
+    resident_gpu: bool,
+) -> Result<modena_core::RunSummary> {
+    if !resident_gpu {
+        return Ok(run_from_file(input)?);
+    }
+    #[cfg(feature = "gpu")]
+    {
+        let (summary, transfers) = modena_core::runner::run_resident_from_file(input)?;
+        println!(
+            "  backend = resident_gpu, uploaded_bytes = {}, readback_bytes = {}, compute_submissions = {}",
+            transfers.uploaded_bytes, transfers.readback_bytes, transfers.compute_submissions
+        );
+        Ok(summary)
+    }
+    #[cfg(not(feature = "gpu"))]
+    anyhow::bail!("resident GPU requires a modena-cli build with --features gpu");
 }

@@ -13,3 +13,9 @@ Benchmark the actual run loop against the serial native and existing GPU offload
 ## Initial resident execution
 
 The first 32-atom test ran 32 steps on Metal with zero state readback and zero additional uploads before observation. A complete mapped observation was 1,408 bytes. The trajectory and forces matched bit for bit between one unobserved batch and observations every four steps. The final positions, velocities, forces, potential and virial passed the f64 CPU comparison. Both tests executed with a real GPU required. These checks cover the device step API.
+
+The full-rate history maps 12 bytes per completed step. The 72-atom test compared 261 compact records and explicit observations at each step. The maximum normalized relative error over the three recorded scalars was 9.58e-8 against the registered tolerance of 2e-6. The final states matched bit for bit. The 256-atom CLI exercise checks a fixed duration of 1.2 reduced time units at both 0.004 and 0.002. The maximum absolute energy change divided by initial kinetic energy must stay below 0.005 at each timestep, and the finer step's value must stay below 70% of the coarser value.
+
+On Metal, the CLI returned normalized maximum energy changes of 0.00043204 and 0.00011574 at the two timesteps. Both values passed and their ratio was 0.268. The records contained 301 and 601 samples. The runs each uploaded 6,272 bytes and mapped full state at nine observation points. The total mapped lengths were 104,976 and 108,576 bytes including both full snapshots and compact energies. Unsupported electrostatics failed before the test output file was opened.
+
+The release ladder records 200 steps, one warmup and five timed repeats for each CPU, host all-pairs GPU, host CSR GPU and resident run at 256, 864 and 2,048 atoms. Use one host Rayon thread. Record all timings, including cases where resident all-pairs loses to the CPU or the CSR path.

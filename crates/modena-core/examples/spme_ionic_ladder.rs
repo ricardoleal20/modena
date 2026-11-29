@@ -100,11 +100,20 @@ fn main() -> Result<()> {
         .nth(1)
         .ok_or("supply a frozen neutral B05 snapshot JSON")?;
     let input: Snapshot = serde_json::from_reader(std::fs::File::open(path)?)?;
-    assert!(input.id.starts_with("cubic-64-neutral-") || input.id.starts_with("ortho-64-neutral-"));
-    assert_eq!(input.positions.len(), 64);
-    assert_eq!(input.charges.len(), 64);
+    let n = input.positions.len();
+    assert!(matches!(n, 64 | 216));
+    assert!(
+        input.id.starts_with(&format!("cubic-{n}-neutral-"))
+            || input.id.starts_with(&format!("ortho-{n}-neutral-"))
+    );
+    assert_eq!(input.charges.len(), n);
     assert!(input.scales.is_empty() && input.charges.iter().sum::<f64>() == 0.0);
     let rc = 0.49 * input.cell.into_iter().fold(f64::INFINITY, f64::min);
+    let mesh_cutoffs: &[f64] = if n == 216 {
+        &[48.0, 64.0, 80.0]
+    } else {
+        &[64.0, 80.0, 96.0, 128.0]
+    };
     let mut rows = Vec::new();
     for shift in [[0.0; 3], [0.37, 0.61, 0.83]] {
         let mut system = System::new(SimBox::from_array(input.cell));
@@ -133,7 +142,7 @@ fn main() -> Result<()> {
         let convergence = errors(&baseline, &high)?;
         let mut candidates = Vec::new();
         for kappa_a in [3.0, 3.6, 4.2] {
-            for kcut_a in [64.0, 80.0, 96.0, 128.0] {
+            for &kcut_a in mesh_cutoffs {
                 let candidate = SpmeForceModel::new(kappa_a / A, rc, kcut_a / A)?;
                 let result = measure(&candidate, &system, rc, true)?;
                 candidates.push(json!({"kappa_a":kappa_a,"kcut_a":kcut_a,
@@ -157,7 +166,7 @@ fn main() -> Result<()> {
     }
     println!(
         "{}",
-        serde_json::to_string_pretty(&json!({"fixture":input.id,"real_cutoff":rc,
+        serde_json::to_string_pretty(&json!({"fixture":input.id,"atoms":n,"real_cutoff":rc,
         "threads":rayon::current_num_threads(),"rows":rows}))?
     );
     Ok(())

@@ -2,12 +2,12 @@
 //!
 //! Distributed-memory counterpart of [`crate::decomp`]. Each MPI rank owns a
 //! local subset of atoms (those falling in its subdomain) plus a read-only ghost
-//! halo imported from the 26 neighbor ranks. The driver performs the real
-//! LAMMPS-style halo exchange:
+//! halo imported from up to 26 neighboring ranks. [`MpiPairWorkspace`] filters
+//! its halo at cutoff plus skin and reuses its neighbor list across evaluations.
+//! The workspace and the full-halo reference use the same pair ownership:
 //!
-//! 1. **Forward exchange** — each rank sends its owned atoms (position, species,
-//!    global id, packed into one `f64` buffer) to every neighbor rank; received
-//!    atoms become local ghosts.
+//! 1. **Forward exchange** — each rank sends positions as `f64` and particle
+//!    identity as `u64`; received atoms become local ghosts.
 //! 2. **Local force eval** — a neighbor list over owned + ghosts (using the
 //!    global box for minimum-image); each owned atom `i` evaluates pairs
 //!    `(i, j)` with `gid(i) < gid(j)`. Force on the owned `i` is applied
@@ -22,9 +22,8 @@
 //! lower-gid atom) and each atom's force is accumulated exactly once. Verified
 //! by `tests/mpi_decomp.rs` under `mpiexec -n N` at ~1e-9 agreement.
 //!
-//! Deadlock-free point-to-point exchange: with each neighbor, the higher-ranked
-//! process sends first and the lower-ranked receives first (canonical ordering),
-//! so no pair of blocking `send`/`receive_vec` calls ever wait on each other.
+//! Point-to-point exchanges visit peers in ascending rank order so matching
+//! exchanges can complete in sequence.
 
 #![cfg(feature = "mpi")]
 
@@ -36,6 +35,9 @@ use crate::vec3::Vec3;
 use mpi::collective::SystemOperation;
 use mpi::traits::*;
 
+mod halo;
+pub use halo::{MpiPairEvaluation, MpiPairWorkspace};
+
 /// Per-rank owned-atom data: a local [`System`] (carrying the *global* box so
 /// minimum-image is correct) plus the global id of each owned atom.
 pub struct OwnedAtoms {
@@ -46,18 +48,16 @@ pub struct OwnedAtoms {
 /// The 26 distinct neighbor ranks of `rank` in the grid (periodic, excluding
 /// self), in ascending order.
 fn neighbor_ranks(grid: RankGrid, rank: usize) -> Vec<usize> {
-    let [ix, iy, iz] = grid.cell_of(rank);
-    let [nx, ny, nz] = grid.nr;
+    let cell = grid.cell_of(rank);
+    let [x, y, z] = std::array::from_fn(|axis| {
+        let i = cell[axis];
+        let n = grid.nr[axis];
+        [(i + n - 1) % n, i, (i + 1) % n]
+    });
     let mut set = Vec::new();
-    for dx in -1i32..=1 {
-        for dy in -1i32..=1 {
-            for dz in -1i32..=1 {
-                if dx == 0 && dy == 0 && dz == 0 {
-                    continue;
-                }
-                let jx = ((ix as i32 + dx + nx as i32) % nx as i32) as usize;
-                let jy = ((iy as i32 + dy + ny as i32) % ny as i32) as usize;
-                let jz = ((iz as i32 + dz + nz as i32) % nz as i32) as usize;
+    for jx in x {
+        for jy in y {
+            for jz in z {
                 let r = grid.rank_of([jx, jy, jz]);
                 if r != rank {
                     set.push(r);
@@ -77,19 +77,19 @@ fn exchange_with_neighbors<C: Communicator, T: Equivalence + Clone>(
     world: &C,
     rank: usize,
     neighbors: &[usize],
-    send_bufs: &[Vec<T>],
+    send_bufs: &[&[T]],
 ) -> Vec<Vec<T>> {
     let mut received: Vec<Option<Vec<T>>> = (0..neighbors.len()).map(|_| None).collect();
     for (idx, &nb) in neighbors.iter().enumerate() {
         let dest = world.process_at_rank(nb as mpi::Rank);
         if nb > rank {
-            dest.send(&send_bufs[idx][..]);
+            dest.send(send_bufs[idx]);
             let (msg, _) = world.process_at_rank(nb as mpi::Rank).receive_vec::<T>();
             received[idx] = Some(msg);
         } else {
             let (msg, _) = world.process_at_rank(nb as mpi::Rank).receive_vec::<T>();
             // Received first; now send.
-            dest.send(&send_bufs[idx][..]);
+            dest.send(send_bufs[idx]);
             received[idx] = Some(msg);
         }
     }
@@ -99,22 +99,18 @@ fn exchange_with_neighbors<C: Communicator, T: Equivalence + Clone>(
         .collect()
 }
 
-/// Pack owned atoms as `[x, y, z, species, gid]` per atom (5 `f64`s). `species`
-/// and `gid` are small integers exactly representable as `f64` (< 2⁵³).
-fn pack_owned(owned: &OwnedAtoms) -> Vec<f64> {
-    let n = owned.system.n();
-    let mut buf = Vec::with_capacity(5 * n);
-    for i in 0..n {
-        buf.push(owned.system.positions[3 * i]);
-        buf.push(owned.system.positions[3 * i + 1]);
-        buf.push(owned.system.positions[3 * i + 2]);
-        buf.push(owned.system.species[i] as f64);
-        buf.push(owned.gids[i] as f64);
-    }
-    buf
+/// Identity records store the global ID and species as two integer words.
+fn pack_identity(owned: &OwnedAtoms) -> Vec<u64> {
+    assert_eq!(owned.gids.len(), owned.system.n());
+    owned
+        .gids
+        .iter()
+        .zip(&owned.system.species)
+        .flat_map(|(&gid, &species)| [gid, u64::from(species)])
+        .collect()
 }
 
-/// Run the decomposed pair force/energy/virial across all MPI ranks.
+/// Run the full-halo reference pair evaluation across all MPI ranks.
 ///
 /// `owned` is this rank's owned atoms (with the global box). Returns the owned
 /// forces (3 per owned atom, in `owned.gids` order), the global potential
@@ -132,9 +128,11 @@ pub fn mpi_decomposed_pair_compute<C: Communicator, P: PairPotential>(
     let n_owned = owned.system.n();
 
     // --- Forward exchange: send owned atoms to each neighbor, receive ghosts. ---
-    let owned_pack = pack_owned(owned);
-    let send_bufs: Vec<Vec<f64>> = neighbors.iter().map(|_| owned_pack.clone()).collect();
-    let ghost_packs = exchange_with_neighbors::<C, f64>(world, rank, &neighbors, &send_bufs);
+    let send_positions = vec![owned.system.positions_raw(); neighbors.len()];
+    let identity = pack_identity(owned);
+    let send_ids = vec![identity.as_slice(); neighbors.len()];
+    let ghost_positions = exchange_with_neighbors(world, rank, &neighbors, &send_positions);
+    let ghost_ids = exchange_with_neighbors(world, rank, &neighbors, &send_ids);
 
     // Unpack ghosts. Each ghost batch is stored with its source neighbor index
     // so the reverse exchange can route forces back.
@@ -142,26 +140,23 @@ pub fn mpi_decomposed_pair_compute<C: Communicator, P: PairPotential>(
         gids: Vec<u64>,
         positions: Vec<f64>,
         species: Vec<u32>,
-        forces: Vec<f64>, // 3 per ghost, accumulated for the reverse exchange
     }
     let mut ghosts: Vec<GhostBatch> = Vec::new();
-    for pack in &ghost_packs {
-        let ng = pack.len() / 5;
+    for (positions, identity) in ghost_positions.into_iter().zip(ghost_ids) {
+        let (records, remainder) = identity.as_chunks::<2>();
+        assert!(remainder.is_empty());
+        let ng = records.len();
+        assert_eq!(positions.len(), 3 * ng);
         let mut gids = Vec::with_capacity(ng);
-        let mut positions = Vec::with_capacity(3 * ng);
         let mut species = Vec::with_capacity(ng);
-        for k in 0..ng {
-            positions.push(pack[5 * k]);
-            positions.push(pack[5 * k + 1]);
-            positions.push(pack[5 * k + 2]);
-            species.push(pack[5 * k + 3] as u32);
-            gids.push(pack[5 * k + 4] as u64);
+        for &[gid, kind] in records {
+            gids.push(gid);
+            species.push(u32::try_from(kind).expect("MPI species word exceeds u32"));
         }
         ghosts.push(GhostBatch {
             gids,
             positions,
             species,
-            forces: vec![0.0; 3 * ng],
         });
     }
 
@@ -179,9 +174,9 @@ pub fn mpi_decomposed_pair_compute<C: Communicator, P: PairPotential>(
         local_gids.push(owned.gids[i]);
     }
     let mut ghost_offset = n_owned;
-    // local ghost index -> (batch index, k-within-batch) for the reverse write.
-    let mut ghost_index: Vec<(usize, usize)> = Vec::with_capacity(n_ghost);
-    for (bidx, gb) in ghosts.iter().enumerate() {
+    let mut ghost_ranges = Vec::with_capacity(ghosts.len());
+    for gb in &ghosts {
+        let start = ghost_offset;
         for (k, &gid) in gb.gids.iter().enumerate() {
             let local = ghost_offset;
             sub.set_pos(
@@ -194,73 +189,27 @@ pub fn mpi_decomposed_pair_compute<C: Communicator, P: PairPotential>(
             );
             sub.species[local] = gb.species[k];
             local_gids.push(gid);
-            ghost_index.push((bidx, k));
             ghost_offset += 1;
         }
+        ghost_ranges.push(3 * start..3 * ghost_offset);
     }
 
     // --- Local neighbor list over owned + ghosts (global box for min-image). ---
     let mut nl = NeighborList::new(decomp.cutoff());
     nl.build(&sub);
-    let cutoff2 = potential.cutoff2();
-    let box_size = sub.box_size;
-    let positions = &sub.positions;
-    let species = &sub.species;
-    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); local_n];
-    for &(a, b) in nl.pairs() {
-        adj[a].push(b);
-        adj[b].push(a);
-    }
-
-    let mut owned_forces = vec![0.0f64; 3 * n_owned];
-    let mut pe = 0.0f64;
-    let mut w = 0.0f64;
-    for a in 0..n_owned {
-        let ga = local_gids[a];
-        let ri = Vec3::new(positions[3 * a], positions[3 * a + 1], positions[3 * a + 2]);
-        for &b in &adj[a] {
-            let gb = local_gids[b];
-            if ga >= gb {
-                continue; // pair owned by the rank owning the lower-gid atom
-            }
-            let rj = Vec3::new(positions[3 * b], positions[3 * b + 1], positions[3 * b + 2]);
-            let d = box_size.min_image(ri - rj);
-            let r2 = d.norm2();
-            if r2 >= cutoff2 || r2 < 1e-14 {
-                continue;
-            }
-            let (u, f_over_r) = potential.energy_force(r2, species[a], species[b]);
-            let fv = d * f_over_r;
-            for k in 0..3 {
-                owned_forces[3 * a + k] += fv.0[k];
-            }
-            if b < n_owned {
-                // Local owned pair: Newton on the local owned atom b.
-                for k in 0..3 {
-                    owned_forces[3 * b + k] -= fv.0[k];
-                }
-            } else {
-                // Ghost b: accumulate -f into the ghost's force buffer.
-                let (gbidx, gk) = ghost_index[b - n_owned];
-                let base = 3 * gk;
-                for k in 0..3 {
-                    ghosts[gbidx].forces[base + k] -= fv.0[k];
-                }
-            }
-            pe += u;
-            w += d.dot(fv);
-        }
-    }
+    let (pe, w) = accumulate_local_pairs(&mut sub, &local_gids, n_owned, &nl, potential);
 
     // --- Reverse exchange: send ghost forces to owners, receive our owned
     //     atoms' force contributions from each neighbor. ---
-    let rev_send: Vec<Vec<f64>> = ghosts.iter().map(|g| g.forces.clone()).collect();
+    let rev_send: Vec<&[f64]> = ghost_ranges.into_iter().map(|r| &sub.forces[r]).collect();
     let rev_recv = exchange_with_neighbors::<C, f64>(world, rank, &neighbors, &rev_send);
     // Each neighbor's received buffer has 3 * n_owned entries (the forces for the
     // owned atoms we sent them as ghosts), in the order we packed them.
+    let mut owned_forces = sub.forces;
+    owned_forces.truncate(3 * n_owned);
     for frecv in &rev_recv {
-        for k in 0..frecv.len().min(owned_forces.len()) {
-            owned_forces[k] += frecv[k];
+        for (f, contribution) in owned_forces.iter_mut().zip(frecv) {
+            *f += contribution;
         }
     }
 
@@ -271,4 +220,40 @@ pub fn mpi_decomposed_pair_compute<C: Communicator, P: PairPotential>(
     world.all_reduce_into(&w, &mut w_global, SystemOperation::sum());
 
     (owned_forces, pe_global, w_global)
+}
+
+/// A pair is evaluated by the owner of its lower-ID atom. Owned and ghost
+/// forces share one buffer with the owned atoms first.
+fn accumulate_local_pairs<P: PairPotential>(
+    local: &mut System,
+    gids: &[u64],
+    n_owned: usize,
+    neighbors: &NeighborList,
+    potential: &P,
+) -> (f64, f64) {
+    let cutoff2 = potential.cutoff2();
+    let mut energy = 0.0;
+    let mut virial = 0.0;
+    for &(a, b) in neighbors.pairs() {
+        let (i, j) = match gids[a].cmp(&gids[b]) {
+            std::cmp::Ordering::Less => (a, b),
+            std::cmp::Ordering::Greater => (b, a),
+            std::cmp::Ordering::Equal => continue,
+        };
+        if i >= n_owned {
+            continue;
+        }
+        let displacement = local.box_size.min_image(local.pos(i) - local.pos(j));
+        let r2 = displacement.norm2();
+        if r2 >= cutoff2 || r2 < 1e-14 {
+            continue;
+        }
+        let (u, f_over_r) = potential.energy_force(r2, local.species[i], local.species[j]);
+        let force = displacement * f_over_r;
+        local.add_force(i, force);
+        local.add_force(j, -force);
+        energy += u;
+        virial += displacement.dot(force);
+    }
+    (energy, virial)
 }

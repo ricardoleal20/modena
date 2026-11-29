@@ -28,8 +28,8 @@ use modena_core::{
     lattice,
     mpi_comm::{mpi_decomposed_pair_compute, OwnedAtoms},
     neighbor::NeighborList,
-    potential::LennardJones,
-    system::System,
+    potential::{LennardJones, PairPotential},
+    system::{SimBox, System},
     vec3::Vec3,
 };
 use mpi::collective::SystemOperation;
@@ -64,6 +64,48 @@ fn build_owned(sys: &System, owned_idx: &[usize]) -> OwnedAtoms {
     }
 }
 
+fn high_ids_across_ranks(world: &impl Communicator, size: usize, rank: usize) {
+    let cell = SimBox::from_array([5.0 * size as f64, 8.0, 8.0]);
+    let grid = RankGrid { nr: [size, 1, 1] };
+    let decomp = DomainDecomposition::new(cell, 2.5, grid).unwrap();
+    let x = [5.0_f64 - 0.65, 5.0_f64 + 0.65];
+    let displacement = x[0] - x[1];
+    let potential = lj();
+    let (u, f_over_r) = potential.energy_force(displacement.powi(2), 0, 0);
+    for ids in [
+        [(1 << 53) - 1, 1 << 53],
+        [1 << 53, (1 << 53) + 1],
+        [u64::MAX - 2, u64::MAX - 1],
+        [u64::MAX - 1, u64::MAX],
+    ] {
+        let mut local = System::new(cell);
+        let mut gids = Vec::new();
+        if rank < 2 {
+            local.resize(1);
+            local.set_pos(0, Vec3::new(x[rank], 2.0, 2.0));
+            gids.push(ids[rank]);
+        }
+        let owned = OwnedAtoms {
+            system: local,
+            gids,
+        };
+        let (forces, energy, virial) =
+            mpi_decomposed_pair_compute(world, &decomp, &potential, &owned);
+        assert!(
+            (energy - u).abs() < 1e-12,
+            "ID pair {ids:?}: energy {energy} != {u}"
+        );
+        assert!((virial - displacement.powi(2) * f_over_r).abs() < 1e-12);
+        if rank < 2 {
+            let sign = if rank == 0 { 1.0 } else { -1.0 };
+            assert!((forces[0] - sign * displacement * f_over_r).abs() < 1e-12);
+            assert_eq!(forces[1..], [0.0, 0.0]);
+        } else {
+            assert!(forces.is_empty());
+        }
+    }
+}
+
 #[test]
 fn mpi_decomposition_matches_serial_and_conserves_nve() {
     let universe = mpi::initialize().expect("MPI initialization failed");
@@ -73,8 +115,13 @@ fn mpi_decomposition_matches_serial_and_conserves_nve() {
     // Graceful skip when run as a plain single-process `cargo test` (e.g. CI's
     // `--all-features` build job). The real 2-rank run is driven by a dedicated
     // `mpiexec -n 2` job; see the test module docs.
-    if size != 2 {
-        eprintln!("skipping MPI decomp test (size={size}); run under `mpiexec -n 2`");
+    if size != 2 && size != 4 {
+        eprintln!("skipping MPI decomp test (size={size}); run under `mpiexec -n 2` or `-n 4`");
+        return;
+    }
+    high_ids_across_ranks(&world, size, rank);
+    if size == 4 {
+        world.barrier();
         return;
     }
 

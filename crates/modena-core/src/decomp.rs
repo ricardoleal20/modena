@@ -153,6 +153,11 @@ impl DomainDecomposition {
         self.grid
     }
 
+    /// Global periodic box shared by every subdomain.
+    pub fn box_size(&self) -> SimBox {
+        self.box_size
+    }
+
     pub fn cutoff(&self) -> f64 {
         self.cutoff
     }

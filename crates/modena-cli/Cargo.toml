@@ -15,6 +15,9 @@ categories = ["science", "command-line-utilities"]
 name = "modena"
 path = "src/main.rs"
 
+[features]
+gpu = ["modena-core/gpu"]
+
 [dependencies]
 modena-core = { workspace = true }
 clap = { workspace = true }

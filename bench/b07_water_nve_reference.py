@@ -19,14 +19,23 @@ RUNG_STEPS = (200, 400, 800, 1600)
 ACCURACY = "1e-11"
 
 
-def match_frames(native, evaluated, fixture, table_energies):
+def match_frames(native, evaluated, fixture, table_energies, backend="ewald"):
     maxima = {key: 0.0 for key in ("raw_energy", "aligned_energy", "forces", "conservative_tensor")}
+    mesh = None
     for a, b in zip_longest(native, evaluated):
         if a is None or b is None or a["frame"] != b["frame"]:
             raise ValueError("native and MODENA snapshot states differ")
-        if (b["fixture"] != FIXTURE or b["backend"] != "ewald" or b["spme_mesh"] is not None
+        if (b["fixture"] != FIXTURE or b["backend"] != backend
                 or b["reciprocal_cutoff"] != fixture["reciprocal_cutoff"]):
             raise ValueError("MODENA snapshot uses a different force model")
+        grid = b["spme_mesh"]
+        if backend == "spme":
+            if (not isinstance(grid, list) or len(grid) != 3 or any(type(n) is not int or n <= 0 for n in grid)
+                    or (mesh is not None and grid != mesh)):
+                raise ValueError("invalid mesh for the fixed SPME cell")
+            mesh = grid
+        elif grid is not None:
+            raise ValueError("unexpected mesh in direct Ewald output")
         coulomb, lj_table = short_range_deltas(a["frame"]["positions"], fixture, table_energies)
         raw = a["potential_energy"]
         energy, = finite([b["potential_energy"]], 1)
@@ -37,10 +46,12 @@ def match_frames(native, evaluated, fixture, table_energies):
             error = max(normalized_error(x, y) for x, y in zip(finite(b[key], len(a[key])), a[key], strict=True))
             maxima[key] = max(maxima[key], error)
     maxima["passed"] = all(maxima[key] <= LIMIT for key in ("aligned_energy", "forces", "conservative_tensor"))
+    if mesh is not None:
+        maxima["spme_mesh"] = mesh
     return maxima
 
 
-def run(epoch, lammps, directory):
+def run(epoch, lammps, directory, backend):
     source = epoch / "inputs" / f"{FIXTURE}.json"
     fixture = json.loads(source.read_text(encoding="utf-8"))
     protocol = epoch / "protocol.json"
@@ -50,7 +61,7 @@ def run(epoch, lammps, directory):
     protocol_hash = sha(protocol)
     modena = epoch / "bin/stress_validation"
     archive_roster = json.loads((epoch / "inputs/roster.json").read_text(encoding="utf-8"))
-    roster = [r for r in archive_roster if not r["seed"] and r["backend"] == "ewald"]
+    roster = [r for r in archive_roster if not r["seed"] and r["backend"] == backend]
     if [(r["fixture"], r["steps"], r["dt"], r["interval"], r["burn_steps"]) for r in roster] != [
         (FIXTURE, steps, 2.0 / steps, 1, 0) for steps in RUNG_STEPS
     ]:
@@ -63,12 +74,14 @@ def run(epoch, lammps, directory):
                       if len(row := line.split()) == 4 and row[0].isdigit()]
     finite(table_energies, N_TABLE)
     data_file(inputs / f"{FIXTURE}.data", fixture)
-    sections = {r["id"]: {**r, "tag": r["id"], "producer": r["id"], "mode": "nve",
-                          "accuracy": ACCURACY} for r in roster}
+    sections = {}
+    for row in roster:
+        tag = row["id"].replace("spme-", "ewald-")
+        sections[tag] = {**row, "tag": tag, "producer": tag, "mode": "nve", "accuracy": ACCURACY}
     write_json(directory / "manifest.json", {
         "protocol_sha256": protocol_hash, "fixture_sha256": sha(source), "lj_table_sha256": sha(table),
         "lammps_sha256": sha(lammps), "modena_sha256": sha(modena),
-        "match_limit": LIMIT, "sections": sections,
+        "match_limit": LIMIT, "sections": sections, "backend": backend,
     })
     env = {**os.environ, "B07_PROTOCOL_SHA256": protocol_hash, "RAYON_NUM_THREADS": "1"}
     matches = {}
@@ -86,21 +99,22 @@ def run(epoch, lammps, directory):
                 frames.write(json.dumps(row["frame"], allow_nan=False) + "\n")
         output = work / "modena-matched.jsonl"
         subprocess.run([str(modena), "--child", "matched-evaluate", str(epoch), FIXTURE,
-                        "ewald", str(frame_file), str(output)], env=env, check=True, timeout=300)
+                        backend, str(frame_file), str(output)], env=env, check=True, timeout=300)
         with output.open(encoding="utf-8") as rows:
             matches[tag] = match_frames(native_rows(directory, config, fixture), map(json.loads, rows),
-                                        fixture, table_energies)
+                                        fixture, table_energies, backend)
         matches[tag]["native_reciprocal"] = reciprocal_settings(work / "native.log", tag)
         print(f"{tag}: snapshot {'passed' if matches[tag]['passed'] else 'failed'}", flush=True)
     write_json(directory / "matched.json", matches)
     if not all(row["passed"] for row in matches.values()):
         return 1
 
-    for tag in sections:
+    for row in roster:
+        tag = row["id"]
         output = directory / "reference" / f"trajectory-{tag}.jsonl"
         subprocess.run([str(modena), "--child", "matched-trajectory", str(epoch), tag, str(output)],
                        env=env, check=True, timeout=300)
-    gates, detail = nve(directory, {"sections": sections}, {FIXTURE: fixture}, roster, "ewald")
+    gates, detail = nve(directory, {"sections": sections}, {FIXTURE: fixture}, roster, backend)
     write_json(directory / "summary.json", {"gates": gates, "continuum": detail})
     return int(any(gate["status"] != "Passed" for gate in gates))
 
@@ -109,8 +123,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("epoch", "lammps", "output"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--backend", choices=("ewald", "spme"), default="ewald")
     args = parser.parse_args()
-    return run(args.epoch.resolve(strict=True), args.lammps.resolve(strict=True), args.output.resolve())
+    return run(args.epoch.resolve(strict=True), args.lammps.resolve(strict=True), args.output.resolve(),
+               args.backend)
 
 
 if __name__ == "__main__":

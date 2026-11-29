@@ -91,6 +91,10 @@ Compare the trapezoidal means of endpoint pressure and the full-step means of in
 
 All 3,004 native frames passed matching. The maximum normalized aligned energy, force and conservative virial errors were `2.56e-11`, `6.35e-8` and `9.36e-7`. The raw energy error reached `2.73e-6`. Both extrapolated pressure estimators passed the six-component comparison. The largest component errors were `9.44e-7` for the endpoint and `9.44e-7` for the interval, against a common `2.063e-5` limit in reduced pressure units. The position and velocity convergence ratios ranged from 4.003 to 4.007 for both engines. The frozen inputs, matching results and window means used Python 3.12 and are under `target/b07-evidence/neutral-water-nve-python312/`. The frozen executable predates the B05 shared-argument-reduction optimization. This evidence covers direct Ewald in the registered neutral NVE fixture. The charged, mesh and thermostat gates retain their documented outcomes, and runtime pressure retains Diagnostic status.
 
+Repeat the same conservative prerequisite for the frozen SPME configuration with `--backend spme`. Use the automatic mesh selected at the registered reciprocal cutoff of 8, and keep the native reference and all tolerances fixed. Proceed to independent SPME trajectories only if all four snapshot comparisons pass.
+
+The selected mesh was 32³. All four SPME snapshot comparisons failed. The maximum aligned energy, force and conservative virial errors reached `1.65e-3`, `3.56e-4` and `3.58e-3`, against the same `2e-6` limit. The prerequisite blocked all four SPME trajectories. The matched frames and results are at `target/b07-evidence/neutral-water-nve-spme/`.
+
 ## Gas inference and continuation
 
 | Species | Duration | Passed | Failed | Inconclusive |

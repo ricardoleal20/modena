@@ -33,6 +33,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
+use modena_core::io::input::BarostatSpec;
 use modena_core::{
     lattice, read_xyz, ConservationReport, ConservationVerdict, Energies, InputConfig,
     IntegratorSpec, ModelSpec, RunEvent, RunMetadata, RunSummary, SimBox, Simulation,
@@ -1038,7 +1039,7 @@ fn apply_sweep_field(
         SweepField::LangevinTargetTemperature | SweepField::ThermostatTargetTemperature
     ) && matches!(
         config.barostat,
-        Some(modena_core::io::input::BarostatSpec::MonteCarlo { .. })
+        Some(BarostatSpec::MonteCarlo { .. } | BarostatSpec::MolecularMonteCarlo { .. })
     ) {
         return Err(McpError::InvalidInput("canonical target-temperature sweeps with MC coupling are not supported; set controller and barostat targets together in separate configs".into()));
     }
@@ -1566,6 +1567,24 @@ drifting = 0.001
         assert!(err.is_err());
         let err = apply_sweep_field(&mut cfg, SweepField::Density, -1.0);
         assert!(err.is_err());
+
+        cfg.barostat = Some(BarostatSpec::MolecularMonteCarlo {
+            target_pressure: 1.,
+            target_temperature: 1.,
+            max_log_volume: 0.05,
+            interval: 10,
+            seed: 42,
+        });
+        for field in [
+            SweepField::LangevinTargetTemperature,
+            SweepField::ThermostatTargetTemperature,
+        ] {
+            let err = apply_sweep_field(&mut cfg, field, 2.).unwrap_err();
+            assert!(err
+                .to_string()
+                .contains("set controller and barostat targets together"));
+        }
+        apply_sweep_field(&mut cfg, SweepField::InitialTemperature, 2.).unwrap();
     }
 
     #[test]

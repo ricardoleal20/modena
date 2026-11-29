@@ -548,6 +548,17 @@ pub enum BarostatSpec {
         #[serde(default = "default_seed")]
         seed: u64,
     },
+    /// Canonical isotropic NPT for native rigid water with Langevin BAOAB.
+    MolecularMonteCarlo {
+        target_pressure: f64,
+        target_temperature: f64,
+        #[serde(default = "default_mc_logv")]
+        max_log_volume: f64,
+        #[serde(default = "default_mc_interval")]
+        interval: usize,
+        #[serde(default = "default_seed")]
+        seed: u64,
+    },
     /// Berendsen weak-coupling barostat (good for equilibration).
     Berendsen {
         target_pressure: f64,
@@ -897,6 +908,11 @@ impl InputConfig {
         if let Some(b) = &mut self.barostat {
             match b {
                 BarostatSpec::MonteCarlo {
+                    target_pressure,
+                    target_temperature,
+                    ..
+                }
+                | BarostatSpec::MolecularMonteCarlo {
                     target_pressure,
                     target_temperature,
                     ..

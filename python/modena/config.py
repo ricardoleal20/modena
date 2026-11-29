@@ -319,6 +319,13 @@ class MonteCarlo:
 
 
 @dataclass
+class MolecularMonteCarlo(MonteCarlo):
+    """Isotropic pressure coupling for native rigid water with Langevin BAOAB."""
+
+    type: str = "molecular_monte_carlo"
+
+
+@dataclass
 class BerendsenBarostat:
     target_pressure: float
     tau: float = 0.5

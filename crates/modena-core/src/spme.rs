@@ -157,16 +157,14 @@ pub fn spme_reciprocal_energy(
 /// FFT-friendly convention; 123 → 125 costs ~1.6% more points and saves the
 /// prime-factor 41 butterflies).
 pub fn mesh_for_box(box_size: &SimBox, kcut: f64) -> [usize; 3] {
-    let raw = [
-        (box_size.size.0[0] * kcut / std::f64::consts::PI).ceil() as usize,
-        (box_size.size.0[1] * kcut / std::f64::consts::PI).ceil() as usize,
-        (box_size.size.0[2] * kcut / std::f64::consts::PI).ceil() as usize,
-    ];
-    [
-        next_5_smooth(raw[0]),
-        next_5_smooth(raw[1]),
-        next_5_smooth(raw[2]),
-    ]
+    mesh_plane_minima(box_size, kcut).map(|planes| next_5_smooth(planes as usize))
+}
+
+fn mesh_plane_minima(box_size: &SimBox, kcut: f64) -> [f64; 3] {
+    box_size
+        .size
+        .0
+        .map(|edge| (edge * kcut / std::f64::consts::PI).ceil())
 }
 
 /// Smallest `n ≥ x` whose prime factors are all ≤ 5.
@@ -418,8 +416,39 @@ impl SpmeForceModel {
 }
 
 const TWO_OVER_SQRT_PI: f64 = std::f64::consts::FRAC_2_SQRT_PI;
+// Per-model budget for two complex grids and the eight influence values
+// per point. A bounded axis length also bounds smoothing and plan sizes.
+const BOX_TRIAL_SPME_STORAGE_BYTES: usize = 128 * 1024 * 1024;
+const BOX_TRIAL_SPME_PLANES: usize = 4096;
+const SPME_PRIMARY_BYTES_PER_POINT: usize = 2 * size_of::<Complex<f64>>() + 8 * size_of::<f64>();
 
 impl ForceModel for SpmeForceModel {
+    fn preflight_box_trial(&self, system: &System) -> Result<()> {
+        if system.box_size.is_triclinic() {
+            return Err(ModenaError::Config(
+                "SPME supports orthorhombic boxes only (triclinic given)".into(),
+            ));
+        }
+        let minimum_planes = mesh_plane_minima(&system.box_size, self.kspace_cutoff);
+        if minimum_planes
+            .iter()
+            .any(|&planes| !(0.0..=BOX_TRIAL_SPME_PLANES as f64).contains(&planes))
+        {
+            return Err(ModenaError::Physics(format!(
+                "box exceeds the SPME mesh plane budget ({BOX_TRIAL_SPME_PLANES} per axis)"
+            )));
+        }
+        // The axis limit is itself 5-smooth, so rounding cannot exceed it.
+        let mesh = minimum_planes.map(|planes| next_5_smooth(planes as usize));
+        let (_, bytes) = checked_mesh_storage(mesh)?;
+        if bytes > BOX_TRIAL_SPME_STORAGE_BYTES {
+            return Err(ModenaError::Physics(format!(
+                "SPME mesh {mesh:?} exceeds the SPME mesh storage budget ({BOX_TRIAL_SPME_STORAGE_BYTES} primary grid and influence bytes per model)"
+            )));
+        }
+        Ok(())
+    }
+
     fn conserves_total_momentum(&self, system: &System) -> bool {
         // Any nonzero charge, including a single charge's mesh self term,
         // couples to the fixed mesh. With no charges this provider is a no-op.
@@ -539,6 +568,19 @@ struct FftScratch {
     scratch: Vec<Complex<f64>>,
     line: Vec<Complex<f64>>,
 }
+
+fn checked_mesh_storage(mesh: [usize; 3]) -> Result<(usize, usize)> {
+    let points = mesh
+        .into_iter()
+        .try_fold(1_usize, usize::checked_mul)
+        .ok_or_else(|| ModenaError::Config("SPME mesh size overflow".into()))?;
+    let bytes = points
+        .checked_mul(SPME_PRIMARY_BYTES_PER_POINT)
+        .filter(|&bytes| bytes <= isize::MAX as usize)
+        .ok_or_else(|| ModenaError::Config("SPME mesh byte size overflow".into()))?;
+    Ok((points, bytes))
+}
+
 impl SpmeWorkspace {
     fn new(mesh: [usize; 3]) -> Result<Self> {
         if mesh.iter().any(|&n| n < 4) {
@@ -546,10 +588,7 @@ impl SpmeWorkspace {
                 "SPME mesh needs at least four planes on every axis".into(),
             ));
         }
-        let ntot = mesh
-            .into_iter()
-            .try_fold(1usize, |a, b| a.checked_mul(b))
-            .ok_or_else(|| ModenaError::Config("SPME mesh size overflow".into()))?;
+        let (ntot, _) = checked_mesh_storage(mesh)?;
         let mut planner = FftPlanner::<f64>::new();
         let fwd = mesh.map(|n| planner.plan_fft_forward(n));
         let bwd = mesh.map(|n| planner.plan_fft_inverse(n));
@@ -924,6 +963,12 @@ fn m4_deriv(u: f64) -> [f64; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mesh_storage_rejects_byte_capacity_overflow() {
+        let error = checked_mesh_storage([1_049_760; 3]).unwrap_err();
+        assert!(error.to_string().contains("SPME mesh"));
+    }
     use crate::ewald::EwaldForceModel;
     use crate::lattice;
 

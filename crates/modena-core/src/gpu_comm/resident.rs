@@ -4,6 +4,9 @@ use crate::system::System;
 use bytemuck::{Pod, Zeroable};
 use wgpu::{util::DeviceExt, BufferUsages};
 
+mod energy;
+use energy::EnergyHistory;
+
 const MAX_ATOMS: usize = 8192;
 const STEPS_PER_SUBMISSION: usize = 256;
 
@@ -39,6 +42,7 @@ fn kick(@builtin(global_invocation_id) gid: vec3<u32>) {
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct IntegratorParams {
+    // Atom count, timestep, half-kick factor and kinetic velocity scale.
     step: [f32; 4],
     cell: [f32; 4],
 }
@@ -49,6 +53,16 @@ pub struct ResidentTransfers {
     pub uploaded_bytes: u64,
     pub readback_bytes: u64,
     pub compute_submissions: u64,
+}
+
+/// Energies and scalar virial reduced on the device after a complete step.
+///
+/// Values are in reduced units and are widened from the device's f32 sums.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ResidentEnergy {
+    pub kinetic: f64,
+    pub potential: f64,
+    pub virial: f64,
 }
 
 /// An explicit observation of one completed resident step, in reduced units.
@@ -78,6 +92,7 @@ pub struct GpuResidentNve {
     verlet_group: wgpu::BindGroup,
     kick_drift: wgpu::ComputePipeline,
     kick: wgpu::ComputePipeline,
+    energy_history: EnergyHistory,
     transfers: ResidentTransfers,
 }
 
@@ -123,6 +138,31 @@ fn dispatch(
 
 fn invalid(message: &str) -> ModenaError {
     ModenaError::Config(format!("resident GPU NVE: {message}"))
+}
+
+fn read_f32<T>(
+    device: &wgpu::Device,
+    staging: &wgpu::Buffer,
+    byte_count: u64,
+    read: impl FnOnce(&[f32]) -> T,
+) -> Result<T> {
+    let slice = staging.slice(..byte_count);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    slice.map_async(wgpu::MapMode::Read, move |result| {
+        let _ = sender.send(result);
+    });
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .map_err(|error| invalid(&format!("device poll failed: {error}")))?;
+    receiver
+        .recv()
+        .map_err(|error| invalid(&format!("mapping channel failed: {error}")))?
+        .map_err(|error| invalid(&format!("readback map failed: {error}")))?;
+    let result = slice
+        .get_mapped_range()
+        .map(|bytes| read(bytemuck::cast_slice(&bytes)));
+    staging.unmap();
+    result.map_err(|error| invalid(&format!("readback range failed: {error}")))
 }
 
 impl GpuResidentNve {
@@ -196,8 +236,9 @@ impl GpuResidentNve {
         model
             .queue
             .write_buffer(&model.uniform, 0, bytemuck::bytes_of(&params));
+        let kinetic_scale = (f64::from(mass) * 0.5).sqrt() as f32;
         let integration = IntegratorParams {
-            step: [n as f32, dt, 0.5 * dt / mass, 0.0],
+            step: [n as f32, dt, 0.5 * dt / mass, kinetic_scale],
             cell: [bx, by, bz, 0.0],
         };
         if !integration.step[2].is_finite() || integration.step[2] <= 0.0 {
@@ -278,6 +319,7 @@ impl GpuResidentNve {
         };
         let kick_drift = pipeline("kick_drift");
         let kick = pipeline("kick");
+        let energy_history = EnergyHistory::new(device, &uniform, &velocity, &aux);
         let mut first = device.create_command_encoder(&Default::default());
         dispatch(&mut first, &model.pipeline, &pair_group, n);
         model.queue.submit([first.finish()]);
@@ -298,6 +340,7 @@ impl GpuResidentNve {
             verlet_group,
             kick_drift,
             kick,
+            energy_history,
             transfers: ResidentTransfers {
                 uploaded_bytes: initial_bytes,
                 readback_bytes: 0,
@@ -316,29 +359,76 @@ impl GpuResidentNve {
 
     /// Submit complete velocity-Verlet steps without host state transfer.
     pub fn advance(&mut self, steps: usize) -> Result<()> {
-        let last = self
-            .step
-            .checked_add(steps)
-            .ok_or_else(|| invalid("step counter overflow"))?;
-        let mut remaining = steps;
-        while remaining != 0 {
-            let batch = remaining.min(STEPS_PER_SUBMISSION);
+        let last = self.next_step(steps)?;
+        while self.step < last {
+            let batch = (last - self.step).min(STEPS_PER_SUBMISSION);
             let mut encoder = self
                 .model
                 .device
                 .create_command_encoder(&Default::default());
             for _ in 0..batch {
-                dispatch(&mut encoder, &self.kick_drift, &self.verlet_group, self.n);
-                dispatch(&mut encoder, &self.model.pipeline, &self.pair_group, self.n);
-                dispatch(&mut encoder, &self.kick, &self.verlet_group, self.n);
+                self.encode_step(&mut encoder);
             }
-            self.model.queue.submit([encoder.finish()]);
-            self.transfers.compute_submissions =
-                self.transfers.compute_submissions.saturating_add(1);
-            remaining -= batch;
+            self.submit_steps(encoder, batch);
         }
-        self.step = last;
         Ok(())
+    }
+
+    /// Advance and return one energy record after the closing kick of each step.
+    ///
+    /// Records are returned in physical step order and contain three mapped
+    /// f32 values apiece. On a readback error, the step counter still includes
+    /// the submitted batch.
+    pub fn advance_with_energy(&mut self, steps: usize) -> Result<Vec<ResidentEnergy>> {
+        let last = self.next_step(steps)?;
+        let mut records = Vec::new();
+        records
+            .try_reserve_exact(steps)
+            .map_err(|error| invalid(&format!("energy history allocation failed: {error}")))?;
+        while self.step < last {
+            let batch = (last - self.step).min(STEPS_PER_SUBMISSION);
+            let mut encoder = self
+                .model
+                .device
+                .create_command_encoder(&Default::default());
+            self.energy_history.reset(&mut encoder);
+            for _ in 0..batch {
+                self.encode_step(&mut encoder);
+                self.energy_history.encode_step(&mut encoder);
+            }
+            let byte_count = self.energy_history.copy_to_staging(&mut encoder, batch);
+            self.submit_steps(encoder, batch);
+            let finite = self
+                .energy_history
+                .read(&self.model.device, byte_count, &mut records)?;
+            self.transfers.readback_bytes =
+                self.transfers.readback_bytes.saturating_add(byte_count);
+            if !finite {
+                return Err(invalid(&format!(
+                    "nonfinite energy in batch ending at step {}",
+                    self.step
+                )));
+            }
+        }
+        Ok(records)
+    }
+
+    fn next_step(&self, steps: usize) -> Result<usize> {
+        self.step
+            .checked_add(steps)
+            .ok_or_else(|| invalid("step counter overflow"))
+    }
+
+    fn encode_step(&self, encoder: &mut wgpu::CommandEncoder) {
+        dispatch(encoder, &self.kick_drift, &self.verlet_group, self.n);
+        dispatch(encoder, &self.model.pipeline, &self.pair_group, self.n);
+        dispatch(encoder, &self.kick, &self.verlet_group, self.n);
+    }
+
+    fn submit_steps(&mut self, encoder: wgpu::CommandEncoder, steps: usize) {
+        self.model.queue.submit([encoder.finish()]);
+        self.transfers.compute_submissions = self.transfers.compute_submissions.saturating_add(1);
+        self.step += steps;
     }
 
     /// Map a complete snapshot at the requested observation boundary.
@@ -363,54 +453,28 @@ impl GpuResidentNve {
             );
         }
         self.model.queue.submit([encoder.finish()]);
-        let (sender, receiver) = std::sync::mpsc::channel();
-        self.staging
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |result| {
-                let _ = sender.send(result);
-            });
-        self.model
-            .device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|error| invalid(&format!("device poll failed: {error}")))?;
-        receiver
-            .recv()
-            .map_err(|error| invalid(&format!("mapping channel failed: {error}")))?
-            .map_err(|error| invalid(&format!("readback map failed: {error}")))?;
-        let bytes = self.staging.slice(..).get_mapped_range().map_err(|error| {
-            self.staging.unmap();
-            invalid(&format!("readback range failed: {error}"))
+        let byte_count = 11 * atom_bytes;
+        let snapshot = read_f32(&self.model.device, &self.staging, byte_count, |all| {
+            if all.iter().any(|x| !x.is_finite()) {
+                return None;
+            }
+            let n = self.n;
+            let velocities = &all[3 * n..6 * n];
+            Some(ResidentSnapshot {
+                step: self.step,
+                positions: all[..3 * n].to_vec(),
+                velocities: velocities.to_vec(),
+                forces: all[6 * n..9 * n].to_vec(),
+                potential: all[9 * n..10 * n].iter().map(|&x| f64::from(x)).sum(),
+                kinetic: velocities
+                    .iter()
+                    .map(|&v| f64::from(v).powi(2))
+                    .sum::<f64>()
+                    * (self.mass * 0.5),
+                virial: all[10 * n..11 * n].iter().map(|&x| f64::from(x)).sum(),
+            })
         })?;
-        let all: &[f32] = bytemuck::cast_slice(&bytes);
-        self.transfers.readback_bytes = self
-            .transfers
-            .readback_bytes
-            .saturating_add(11 * atom_bytes);
-        let n = self.n;
-        let finite = all.iter().all(|x| x.is_finite());
-        let positions = all[..3 * n].to_vec();
-        let velocities = all[3 * n..6 * n].to_vec();
-        let forces = all[6 * n..9 * n].to_vec();
-        let potential = all[9 * n..10 * n].iter().map(|&x| f64::from(x)).sum();
-        let virial = all[10 * n..11 * n].iter().map(|&x| f64::from(x)).sum();
-        drop(bytes);
-        self.staging.unmap();
-        if !finite {
-            return Err(invalid("nonfinite resident trajectory"));
-        }
-        let kinetic = velocities
-            .iter()
-            .map(|&v| f64::from(v).powi(2))
-            .sum::<f64>()
-            * (self.mass * 0.5);
-        Ok(ResidentSnapshot {
-            step: self.step,
-            positions,
-            velocities,
-            forces,
-            potential,
-            kinetic,
-            virial,
-        })
+        self.transfers.readback_bytes = self.transfers.readback_bytes.saturating_add(byte_count);
+        snapshot.ok_or_else(|| invalid("nonfinite resident trajectory"))
     }
 }

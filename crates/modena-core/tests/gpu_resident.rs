@@ -6,6 +6,7 @@ use modena_core::{
     lattice,
     neighbor::NeighborList,
     potential::LennardJones,
+    system::SimBox,
     vec3::Vec3,
     System,
 };
@@ -109,4 +110,96 @@ fn resident_matches_reference_and_observation_cadence() {
     }
     assert!((full.potential - potential).abs() <= 1e-3 * potential.abs().max(1.0));
     assert!((full.virial - virial.w).abs() <= 1e-3 * virial.w.abs().max(1.0));
+}
+
+#[test]
+fn resident_energy_history_matches_each_completed_step_across_batches() {
+    let mut system = lattice::fcc(1.64, [3, 3, 2], "Ar");
+    system.set_pos(0, Vec3::new(0.03, 0.02, 0.01));
+    system.set_vel(system.n() - 1, Vec3::new(-0.1, 0.02, 0.0));
+    let Some(mut history) = backend(&system) else {
+        return;
+    };
+    let mut explicit = backend(&system).unwrap();
+    let initial = history.transfers();
+    assert!(history.advance_with_energy(usize::MAX).is_err());
+    assert_eq!(history.transfers(), initial);
+    assert_eq!(history.step(), 0);
+    history.advance(3).unwrap();
+    explicit.advance(3).unwrap();
+
+    let before = history.transfers();
+    assert!(history.advance_with_energy(0).unwrap().is_empty());
+    assert_eq!(history.transfers(), before);
+    assert_eq!(history.step(), 3);
+    assert!(history.advance_with_energy(usize::MAX).is_err());
+    assert_eq!(history.transfers(), before);
+    assert_eq!(history.step(), 3);
+
+    let mut energies = history.advance_with_energy(259).unwrap();
+    assert_eq!(energies.len(), 259);
+    assert_eq!(history.step(), 262);
+    let extra = history.advance_with_energy(2).unwrap();
+    assert_eq!(extra.len(), 2);
+    energies.extend(extra);
+    assert_eq!(history.step(), 264);
+    assert_eq!(history.transfers().uploaded_bytes, before.uploaded_bytes);
+    assert_eq!(history.transfers().readback_bytes, 261 * 3 * 4);
+    assert_eq!(
+        history.transfers().compute_submissions,
+        before.compute_submissions + 3
+    );
+
+    let mut max_normalized_error = [0.0_f64; 3];
+    for energy in energies {
+        explicit.advance(1).unwrap();
+        let snapshot = explicit.observe().unwrap();
+        for (max_error, (name, reduced, observed)) in max_normalized_error.iter_mut().zip([
+            ("kinetic", energy.kinetic, snapshot.kinetic),
+            ("potential", energy.potential, snapshot.potential),
+            ("virial", energy.virial, snapshot.virial),
+        ]) {
+            let error = (reduced - observed).abs() / observed.abs().max(1.0);
+            *max_error = max_error.max(error);
+            assert!(
+                error <= 2e-6,
+                "{name} at step {}: reduced {reduced}, observed {observed}",
+                snapshot.step
+            );
+        }
+    }
+    eprintln!("max normalized errors [kinetic, potential, virial] {max_normalized_error:?}");
+    let compact = history.observe().unwrap();
+    let full = explicit.observe().unwrap();
+    assert_eq!(compact.positions, full.positions);
+    assert_eq!(compact.velocities, full.velocities);
+    assert_eq!(compact.forces, full.forces);
+}
+
+#[test]
+fn resident_energy_history_reports_nonfinite_reduction_after_submission() {
+    let mut system = System::new(SimBox::new(Vec3::new(4.0, 4.0, 4.0)));
+    system.resize(1);
+    system.set_vel(0, Vec3::new(1e20, 0.0, 0.0));
+    let Some(mut resident) = backend(&system) else {
+        return;
+    };
+    assert!(resident.advance_with_energy(2).is_err());
+    assert_eq!(resident.step(), 2);
+    assert_eq!(resident.transfers().readback_bytes, 2 * 3 * 4);
+    assert!(resident.observe().unwrap().kinetic.is_finite());
+}
+
+#[test]
+fn resident_energy_history_handles_representable_energy_at_large_velocity() {
+    let mut system = System::new(SimBox::new(Vec3::new(4.0, 4.0, 4.0)));
+    system.resize(1);
+    system.masses[0] = 1e-6;
+    system.set_vel(0, Vec3::new(1e20, 0.0, 0.0));
+    let Some(mut resident) = backend(&system) else {
+        return;
+    };
+    let record = resident.advance_with_energy(1).unwrap()[0];
+    let expected = resident.observe().unwrap().kinetic;
+    assert!((record.kinetic - expected).abs() <= 2e-6 * expected);
 }

@@ -1,6 +1,7 @@
 """Exercise one uncertainty-triggered QE acquisition without using test labels for selection."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 import json
 from pathlib import Path
@@ -68,10 +69,13 @@ def run(dataset, model_path, binary, pseudo, directory):
     if score <= 1.0:
         return int(not validated)
 
-    _, _, measured = run_case(binary, pseudo, directory, chosen.identifier, "label",
-                              label_settings, 2400, structure=geometry)
-    _, _, high = run_case(binary, pseudo, directory, chosen.identifier, "validation",
-                          comparison_settings, 2400, structure=geometry)
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        label_job = workers.submit(run_case, binary, pseudo, directory, chosen.identifier, "label",
+                                   label_settings, 2400, structure=geometry)
+        validation_job = workers.submit(run_case, binary, pseudo, directory, chosen.identifier, "validation",
+                                        comparison_settings, 2400, structure=geometry)
+        _, _, measured = label_job.result()
+        _, _, high = validation_job.result()
     check = convergence({chosen.identifier: {"high": high, "label": measured}})
     write_record(directory / "label_check.json", check)
     if check["comparisons"][chosen.identifier]["label"]["outcome"] != "passed":

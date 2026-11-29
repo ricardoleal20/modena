@@ -15,7 +15,7 @@ import sys
 import numpy as np
 
 from b08_analyze_ideal import effective_sample_size
-from b08_liquid_pilot import MASS_DENSITY_NUMERATOR, Protocol, WATERS, run_native, run_openmm
+from b08_liquid_pilot import MASS_DENSITY_NUMERATOR, Protocol, WATERS, maximum_bond_error, run_native, run_openmm
 
 TIMESTEPS_PS = (0.0005, 0.00025)
 SAMPLE_PS = 0.05
@@ -72,17 +72,20 @@ def run_pair(binary, directory, cfg):
     directory.mkdir()
     frames, native_volumes, native_wall, native_bonds = run_native(binary, directory, cfg)
     volumes, coordinates, reference_bonds = run_openmm(frames[0], native_volumes[0], cfg)
+    reference_positions = 10 * coordinates
     np.savez_compressed(
         directory / "samples.npz",
         step=list(native_volumes),
         modena_volume=list(native_volumes.values()),
         modena_oxygen=np.asarray(frames)[:, ::3, :],
         openmm_volume=volumes,
-        openmm_oxygen=10 * np.asarray(coordinates),
+        openmm_oxygen=reference_positions[:, :, 0, :],
+        openmm_positions=reference_positions,
     )
     record = {
         "settings": asdict(cfg),
         "maximum_bond_error_angstrom": {"modena": native_bonds, "openmm": reference_bonds},
+        "openmm_positions_archived": True,
         "native_wall_seconds": native_wall,
     }
     (directory / "pair.json").write_text(json.dumps(record, indent=2, allow_nan=False))
@@ -121,6 +124,21 @@ def compare(left, right):
     return result
 
 
+def verify_reference_bonds(data, pair):
+    if not pair.get("openmm_positions_archived", False):
+        return
+    positions = data["openmm_positions"]
+    volumes = data["openmm_volume"]
+    if (positions.shape != (len(data["step"]), WATERS, 3, 3)
+            or not np.array_equal(positions[:, :, 0, :], data["openmm_oxygen"])):
+        raise ValueError("archived reference atoms and oxygen samples differ")
+    maximum = max(maximum_bond_error(frame, math.cbrt(volume))
+                  for frame, volume in zip(positions, volumes, strict=True))
+    if maximum > 1e-6 or not math.isclose(maximum, pair["maximum_bond_error_angstrom"]["openmm"],
+                                         rel_tol=0.0, abs_tol=1e-12):
+        raise ValueError("archived OpenMM bond error differs from the run record")
+
+
 def analyze(directory, campaign):
     cells = {}
     estimates = {}
@@ -131,9 +149,12 @@ def analyze(directory, campaign):
         for seed in campaign.seeds:
             case = directory / timestep / str(seed)
             pair = json.loads((case / "pair.json").read_text())
-            if max(pair["maximum_bond_error_angstrom"].values()) > 1e-6:
+            bond_errors = pair["maximum_bond_error_angstrom"]
+            if set(bond_errors) != {"modena", "openmm"} or not all(0.0 <= error <= 1e-6
+                                                                for error in bond_errors.values()):
                 raise ValueError(f"bond tolerance exceeded in {case}")
             with np.load(case / "samples.npz") as data:
+                verify_reference_bonds(data, pair)
                 steps = data["step"]
                 first = round(campaign.burn_ps / dt)
                 kept = steps >= first

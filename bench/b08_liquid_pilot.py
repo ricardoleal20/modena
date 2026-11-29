@@ -140,7 +140,7 @@ def run_openmm(positions, volume_angstrom, cfg):
     energy = unit.kilojoule_per_mole
     original_volume = edge ** 3
     volumes = [volume_angstrom]
-    oxygen_positions = [whole[:, 0, :].tolist()]
+    samples = [whole.copy()]
     max_error = maximum_bond_error(10 * whole, 10 * edge)
     for step in range(cfg.move_every, cfg.steps + 1, cfg.move_every):
         integrator.step(cfg.move_every)
@@ -169,9 +169,9 @@ def run_openmm(positions, volume_angstrom, cfg):
                 context.setPositions(current.reshape(-1, 3))
         if step % cfg.sample_every == 0:
             volumes.append((10 * edge) ** 3)
-            oxygen_positions.append(current[:, 0, :].tolist())
+            samples.append(current.copy())
             max_error = max(max_error, maximum_bond_error(10 * current, 10 * edge))
-    return volumes, oxygen_positions, max_error
+    return volumes, np.stack(samples), max_error
 
 
 def main():
@@ -184,14 +184,14 @@ def main():
     cfg = Protocol()
     frames, native, native_wall, native_bonds = run_native(args.modena.resolve(strict=True), directory, cfg)
     started = time.perf_counter()
-    reference, oxygens, reference_bonds = run_openmm(frames[0], native[0], cfg)
+    reference, positions, reference_bonds = run_openmm(frames[0], native[0], cfg)
     result = {
         "scope": "200 steps and one seed, workflow preflight",
         "native_wall_seconds": native_wall,
         "openmm_wall_seconds": time.perf_counter() - started,
         "native_volume_angstrom3_by_step": native,
         "openmm_volume_angstrom3": reference,
-        "openmm_oxygen_positions_nm": oxygens,
+        "openmm_oxygen_positions_nm": positions[:, :, 0, :].tolist(),
         "native_density_g_cm3": [MASS_DENSITY_NUMERATOR / v for v in native.values()],
         "openmm_density_g_cm3": [MASS_DENSITY_NUMERATOR / v for v in reference],
         "maximum_bond_error_angstrom": {"modena": native_bonds, "openmm": reference_bonds},

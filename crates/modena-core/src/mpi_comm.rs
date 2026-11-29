@@ -5,9 +5,9 @@
 //! halo imported from the 26 neighbor ranks. The driver performs the real
 //! LAMMPS-style halo exchange:
 //!
-//! 1. **Forward exchange** — each rank sends its owned atoms (position, species,
-//!    global id, packed into one `f64` buffer) to every neighbor rank; received
-//!    atoms become local ghosts.
+//! 1. **Forward exchange** — each rank sends positions as `f64` and particle
+//!    identity as `u64` to every neighbor rank; received atoms become local
+//!    ghosts.
 //! 2. **Local force eval** — a neighbor list over owned + ghosts (using the
 //!    global box for minimum-image); each owned atom `i` evaluates pairs
 //!    `(i, j)` with `gid(i) < gid(j)`. Force on the owned `i` is applied
@@ -22,8 +22,8 @@
 //! lower-gid atom) and each atom's force is accumulated exactly once. Verified
 //! by `tests/mpi_decomp.rs` under `mpiexec -n N` at ~1e-9 agreement.
 //!
-//! Deadlock-free point-to-point exchange: with each neighbor, the higher-ranked
-//! process sends first and the lower-ranked receives first (canonical ordering),
+//! Deadlock-free point-to-point exchange: with each neighbor, the lower-ranked
+//! process sends first and the higher-ranked receives first (canonical ordering),
 //! so no pair of blocking `send`/`receive_vec` calls ever wait on each other.
 
 #![cfg(feature = "mpi")]
@@ -77,19 +77,19 @@ fn exchange_with_neighbors<C: Communicator, T: Equivalence + Clone>(
     world: &C,
     rank: usize,
     neighbors: &[usize],
-    send_bufs: &[Vec<T>],
+    send_bufs: &[&[T]],
 ) -> Vec<Vec<T>> {
     let mut received: Vec<Option<Vec<T>>> = (0..neighbors.len()).map(|_| None).collect();
     for (idx, &nb) in neighbors.iter().enumerate() {
         let dest = world.process_at_rank(nb as mpi::Rank);
         if nb > rank {
-            dest.send(&send_bufs[idx][..]);
+            dest.send(send_bufs[idx]);
             let (msg, _) = world.process_at_rank(nb as mpi::Rank).receive_vec::<T>();
             received[idx] = Some(msg);
         } else {
             let (msg, _) = world.process_at_rank(nb as mpi::Rank).receive_vec::<T>();
             // Received first; now send.
-            dest.send(&send_bufs[idx][..]);
+            dest.send(send_bufs[idx]);
             received[idx] = Some(msg);
         }
     }
@@ -99,19 +99,15 @@ fn exchange_with_neighbors<C: Communicator, T: Equivalence + Clone>(
         .collect()
 }
 
-/// Pack owned atoms as `[x, y, z, species, gid]` per atom (5 `f64`s). `species`
-/// and `gid` are small integers exactly representable as `f64` (< 2⁵³).
-fn pack_owned(owned: &OwnedAtoms) -> Vec<f64> {
-    let n = owned.system.n();
-    let mut buf = Vec::with_capacity(5 * n);
-    for i in 0..n {
-        buf.push(owned.system.positions[3 * i]);
-        buf.push(owned.system.positions[3 * i + 1]);
-        buf.push(owned.system.positions[3 * i + 2]);
-        buf.push(owned.system.species[i] as f64);
-        buf.push(owned.gids[i] as f64);
-    }
-    buf
+/// Identity records store the global ID and species as two integer words.
+fn pack_identity(owned: &OwnedAtoms) -> Vec<u64> {
+    assert_eq!(owned.gids.len(), owned.system.n());
+    owned
+        .gids
+        .iter()
+        .zip(&owned.system.species)
+        .flat_map(|(&gid, &species)| [gid, u64::from(species)])
+        .collect()
 }
 
 /// Run the decomposed pair force/energy/virial across all MPI ranks.
@@ -132,9 +128,11 @@ pub fn mpi_decomposed_pair_compute<C: Communicator, P: PairPotential>(
     let n_owned = owned.system.n();
 
     // --- Forward exchange: send owned atoms to each neighbor, receive ghosts. ---
-    let owned_pack = pack_owned(owned);
-    let send_bufs: Vec<Vec<f64>> = neighbors.iter().map(|_| owned_pack.clone()).collect();
-    let ghost_packs = exchange_with_neighbors::<C, f64>(world, rank, &neighbors, &send_bufs);
+    let send_positions = vec![owned.system.positions_raw(); neighbors.len()];
+    let identity = pack_identity(owned);
+    let send_ids = vec![identity.as_slice(); neighbors.len()];
+    let ghost_positions = exchange_with_neighbors(world, rank, &neighbors, &send_positions);
+    let ghost_ids = exchange_with_neighbors(world, rank, &neighbors, &send_ids);
 
     // Unpack ghosts. Each ghost batch is stored with its source neighbor index
     // so the reverse exchange can route forces back.
@@ -145,17 +143,16 @@ pub fn mpi_decomposed_pair_compute<C: Communicator, P: PairPotential>(
         forces: Vec<f64>, // 3 per ghost, accumulated for the reverse exchange
     }
     let mut ghosts: Vec<GhostBatch> = Vec::new();
-    for pack in &ghost_packs {
-        let ng = pack.len() / 5;
+    for (positions, identity) in ghost_positions.into_iter().zip(ghost_ids) {
+        let (records, remainder) = identity.as_chunks::<2>();
+        assert!(remainder.is_empty());
+        let ng = records.len();
+        assert_eq!(positions.len(), 3 * ng);
         let mut gids = Vec::with_capacity(ng);
-        let mut positions = Vec::with_capacity(3 * ng);
         let mut species = Vec::with_capacity(ng);
-        for k in 0..ng {
-            positions.push(pack[5 * k]);
-            positions.push(pack[5 * k + 1]);
-            positions.push(pack[5 * k + 2]);
-            species.push(pack[5 * k + 3] as u32);
-            gids.push(pack[5 * k + 4] as u64);
+        for &[gid, kind] in records {
+            gids.push(gid);
+            species.push(u32::try_from(kind).expect("MPI species word exceeds u32"));
         }
         ghosts.push(GhostBatch {
             gids,
@@ -254,7 +251,7 @@ pub fn mpi_decomposed_pair_compute<C: Communicator, P: PairPotential>(
 
     // --- Reverse exchange: send ghost forces to owners, receive our owned
     //     atoms' force contributions from each neighbor. ---
-    let rev_send: Vec<Vec<f64>> = ghosts.iter().map(|g| g.forces.clone()).collect();
+    let rev_send: Vec<&[f64]> = ghosts.iter().map(|g| g.forces.as_slice()).collect();
     let rev_recv = exchange_with_neighbors::<C, f64>(world, rank, &neighbors, &rev_send);
     // Each neighbor's received buffer has 3 * n_owned entries (the forces for the
     // owned atoms we sent them as ghosts), in the order we packed them.

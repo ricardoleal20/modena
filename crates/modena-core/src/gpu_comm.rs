@@ -59,6 +59,9 @@ use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 use wgpu::PollType;
 
+mod resident;
+pub use resident::{GpuResidentNve, ResidentSnapshot, ResidentTransfers};
+
 /// Uniform parameters, packed as three `vec4<f32>` (48 bytes) to match the
 /// WGSL `array<vec4<f32>, 3>` layout with no alignment surprises.
 ///

@@ -1,8 +1,7 @@
 # Remaining core research execution
 
-User authorization 2026-11-06: continue and finish all remaining research cases,
-with an active goal. Earlier B01/B06 merged; B09 PR55 and B02 PR56 open.
-No further merge authorization inferred. Branches always start `ricardo/`.
+The active goal is to finish the remaining core research cases and merge pending
+PRs in dependency order. Branches created for this work start `ricardo/`.
 
 Completion requires each backlog acceptance criterion supported by executed
 evidence, reviewed changes and an assigned/labeled PR. Hardware/reference
@@ -12,11 +11,12 @@ experimental outcomes, with measurements and reasons retained.
 
 | Case | State | Dependencies / acceptance focus |
 | --- | --- | --- |
-| B03 | Delivered in open [PR #57](https://github.com/ricardoleal20/modena/pull/57), assigned/labeled, task and whole-branch reviews approved; all 96 cases reject in each protocol | [Verification and source epochs](B03_VERIFICATION.md), [all-case timing/resource evidence](B03_PACKED_LAYOUT.md). Production unchanged; no SIMD/parallel packed rejection. |
-| B04 | Independently active in separate modena-b04 worktree; G1, actual initialized MACE G2 and certified stencil G3 independently approved; private base synchronized with B03; G4 pending | Periodic directed graph images, independent enumeration; keep classical half list distinct. Preserve the active plan and source isolation. |
-| B05 | Fixed protocol and pure fixtures/metrics committed on ricardo/b05-spme-calibration; Task1 review approved, no force/cost acceptance | SPME convergence/cost against converged Ewald; declared calibration domain. |
-| B07 | pending | Tensor strain derivatives, constraint impulses, periodic and timestep oracles. |
-| B08 | pending | Molecular MC volume measure, periodic molecules, full rejection restoration and analytic volume distribution. |
+| B01, B06, B09, B02 | Integrated in [#54](https://github.com/ricardoleal20/modena/pull/54), [#53](https://github.com/ricardoleal20/modena/pull/53), [#55](https://github.com/ricardoleal20/modena/pull/55), and [#56](https://github.com/ricardoleal20/modena/pull/56) | Scoped acceptance applies to the evaluated providers, diagnostics and native scratch workloads. |
+| B03 | Integrated in [#57](https://github.com/ricardoleal20/modena/pull/57); all 96 prototype comparisons rejected in each measured protocol | [Verification and source epochs](B03_VERIFICATION.md), [timing and resource evidence](B03_PACKED_LAYOUT.md). The experiments evaluated scalar packed execution. |
+| B04 | Integrated in [#59](https://github.com/ricardoleal20/modena/pull/59); geometry and initialized MACE parity evidenced, performance gate G4 incomplete | [Verification](B04_VERIFICATION.md). The runtime default remains the scalar strategy. |
+| B05 | Integrated in [#60](https://github.com/ricardoleal20/modena/pull/60); frozen results did not select a configuration | [SPME results](scientific-hardening/B05-SPME-RESULTS.md). A new calibration claim needs evidence against converged Ewald. |
+| B07 | Integrated in [#64](https://github.com/ricardoleal20/modena/pull/64); scientific acceptance Failed, pressure Diagnostic | [Measured domains and remaining gates](scientific-hardening/B07-RESULTS.md). The constrained cost regressions and deferred v3 malformed history case remain recorded. |
+| B08 | Active on `ricardo/b08-molecular-npt` | [Design](superpowers/specs/2026-11-28-b08-molecular-npt-design.md), [implementation and evidence gates](superpowers/plans/2026-11-28-b08-molecular-npt.md). |
 | B10 | pending | Converged DFT provenance and domain-specific ML calibration; actual material/model/reference required for scientific closure. |
 | B11 | pending | Resident GPU step and actual device transfer traces, f32 force/convergence and full-step timings. |
 | B12 | pending | Persistent local MPI state, typed IDs, migration/halos; actual 2/4-rank trajectories and scaling. |
@@ -28,6 +28,9 @@ available independent work before asking for an external resource. No spending,
 weight downloads or destructive actions inferred from the request.
 
 ## Selected domain and resource inventory (2026-11-06)
+
+Historical observations at the original planning date follow. Integration and
+evidence status for later work is recorded in the table above.
 
 The user selected **FCC aluminium** for B10 before labels/model evaluation.
 The known ASE venv has ASE/NumPy but no Torch/FAIR-Chem; pw.x is absent from

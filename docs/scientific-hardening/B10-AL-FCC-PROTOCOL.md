@@ -1,0 +1,26 @@
+# B10 FCC aluminium reference
+
+The first B10 reference domain is elemental FCC aluminium. Use Quantum ESPRESSO 7.6 with the SSSP 1.2 PBE precision PAW pseudopotential for Al. The isolated macOS arm64 binary from conda-forge has SHA-256 `bcee9f494548b1c08121b736cbd0dd307cb75074898476ffebc1f04f6ae460ae`. Use the SSSP file matching MD5 `cfc449ca30b5f3223ec38ddd88ac046d` and SHA-256 `fd7b78921e6d0939095b681c328732668eaefd1dee6882fdbc03be463550cc97`. The identically named copy served by the general QE pseudopotential catalog has different bytes. [Quantum ESPRESSO 7.6](https://github.com/QEF/q-e/releases/tag/qe-7.6) · [Materials Cloud SSSP 1.2](https://archive.materialscloud.org/records/dx741-aqf15)
+
+## Runtime preflight
+
+The first calculation used a four-atom conventional cell at 4.05 Å with one Al displaced by `(0.035, -0.020, 0.010)` Å. The settings were 30/240 Ry, shifted 6³ k-points, Fermi-Dirac smearing with width 0.015 Ry and an SCF threshold of 1e-9 Ry. Both one-rank Open MPI and direct singleton PWscf reached successful completion in eight SCF iterations. The first run reported free energy −158.01694933 Ry and SCF residual below 2.6e-11 Ry. The nonzero first force component was −0.00603229 Ry/Bohr, and compression-positive pressure was −4.10 kbar. Raw decks, output, XML and the exact conda package manifest are retained under `target/b10-evidence/qe76-smoke/` in the primary worktree. These settings are used for the runtime check only.
+
+## Convergence matrix
+
+Use two conventional four-atom cells. The first has an FCC lattice constant of 4.05 Å. The second has a 1% xy shear and the same small first-atom displacement used above. Use spin-unpolarized PBE, a neutral cell, the same 0.015 Ry Fermi-Dirac smearing and half-grid offsets in all three reciprocal directions. Use independent SCF runs with no reused charge density. Record the complete input, output and XML with hashes for both structures and every candidate:
+
+| Case | Wavefunction cutoff (Ry) | Charge cutoff (Ry) | Cubic k-grid | SCF threshold (Ry) |
+| --- | ---: | ---: | ---: | ---: |
+| High comparison | 60 | 480 | 10³ | 1e-10 |
+| Wavefunction | 45 | 480 | 10³ | 1e-10 |
+| Charge density | 60 | 360 | 10³ | 1e-10 |
+| k-grid | 60 | 480 | 8³ | 1e-10 |
+| Coarse k-grid | 60 | 480 | 6³ | 1e-10 |
+| SCF threshold | 60 | 480 | 10³ | 1e-8 |
+
+For each row measure its difference from the high comparison for both structures. The limits are 1 meV/atom for the absolute free-energy difference, 0.01 eV/Å for the largest force component and 0.1 GPa for the largest stress component. The coarse k-grid measures sensitivity. Failure at the adjacent resolution identifies an unresolved axis. Validate stress sign and energy-force consistency against two-sided finite differences before using any candidate as a label.
+
+The parser retains QE's variational, smeared Helmholtz free energy and the internal energy separately. The forces and stress accompany the free energy. Output forces are in eV/Å and stress in GPa with tension positive. The original QE XML uses Hartree and Bohr and reports compression-positive stress. [PW input documentation](https://www.quantum-espresso.org/Doc/INPUT_PW.html)
+
+The convergence structures are calibration inputs. The subsequent dataset and force-model evaluation require independent structure groups, frozen train/calibration/test splits, uncertainty measurement and an out-of-domain test.

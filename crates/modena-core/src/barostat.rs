@@ -27,6 +27,9 @@ use crate::force_model::Virial;
 use crate::stress::{ModelEvaluation, PressureObservation, TensorAvailability};
 use crate::system::{SimBox, System};
 
+mod molecular;
+pub use molecular::MolecularVolumeGeometry;
+
 /// Pressure coupling. Applied once per step; scales the box and all positions.
 pub trait Barostat: Send {
     fn apply(&mut self, system: &mut System, virial: &Virial, dt: f64) -> Result<()>;

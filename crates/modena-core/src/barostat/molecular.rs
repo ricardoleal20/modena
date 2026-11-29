@@ -89,6 +89,14 @@ impl MolecularVolumeGeometry {
         self.min_box_edge
     }
 
+    pub(super) fn shape_sum_cap(&self) -> f64 {
+        self.shape_sum_cap
+    }
+
+    pub(super) fn validate_live(&self, system: &System) -> Result<()> {
+        self.validate(system).map(|_| ())
+    }
+
     /// Validate the live system and construct a separate trial system.
     ///
     /// `None` denotes an ordinary rejection outside the fixed cell domain.

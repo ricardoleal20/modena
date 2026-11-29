@@ -12,7 +12,8 @@ use rand::SeedableRng;
 use rand_distr::{Distribution, StandardNormal};
 
 use crate::barostat::{
-    Barostat, BerendsenBarostat, MonteCarloBarostat, NoneBarostat, ParrinelloRahman,
+    Barostat, BerendsenBarostat, MolecularMonteCarloBarostat, MonteCarloBarostat, NoneBarostat,
+    ParrinelloRahman,
 };
 use crate::bonded::{Angle, Bond, BondedForceModel, BondedTopology, Dihedral, DihedralTerm};
 use crate::composite::CompositeForceModel;
@@ -243,6 +244,7 @@ impl Simulation {
         }
 
         check_setup_stop(stop)?;
+        let max_species = system.species.iter().copied().max();
         let (model, provider, mut neighbors, water_constraints): (Box<dyn ForceModel>, _, _, _) =
             if let ModelSpec::AseEmt(spec) = &config.model {
                 let mut spec = spec.clone();
@@ -263,23 +265,7 @@ impl Simulation {
                     None,
                 )
             } else {
-                let (pair_model, _) = build_model(&config.model, base_dir)?;
-                // Species-range validation: a multi-species structure (rocksalt sets
-                // species {0,1}; random_alloy whatever it was asked for) fed to a
-                // single-type model would panic with "index out of bounds" inside the
-                // parallel force fold — an unhelpful crash at runtime instead of a
-                // config error.
-                if let Some(max_sp) = system.species.iter().max().copied() {
-                    let n_types = pair_model.potential.n_types();
-                    if max_sp as usize >= n_types {
-                        return Err(ModenaError::Config(format!(
-                            "structure uses species index {max_sp}, but the pair model \
-                     has only {n_types} type{s}; configure the model with \
-                     matching [[model.types]] entries",
-                            s = if n_types == 1 { "" } else { "s" }
-                        )));
-                    }
-                }
+                let model = build_native_model(config, base_dir, max_species)?;
                 let mut scales = config
                     .topology
                     .as_ref()
@@ -350,25 +336,6 @@ impl Simulation {
                         waters,
                     });
                 }
-                let ewald = build_electrostatics(&config.electrostatics)?;
-                // Wrap in a composite only when there is something to compose (bonded
-                // topology or Ewald); otherwise the bare pair model stands alone.
-                let model: Box<dyn ForceModel> = match (&config.topology, &ewald) {
-                    (None, None) => Box::new(pair_model),
-                    _ => {
-                        let mut comp = CompositeForceModel::new(pair_model);
-                        if let Some(topo_spec) = &config.topology {
-                            comp =
-                                comp.with_bonded(BondedForceModel::new(build_topology(topo_spec)));
-                        }
-                        match ewald {
-                            Some(LongRangeForceModel::Ewald(e)) => comp = comp.with_ewald(e),
-                            Some(LongRangeForceModel::Spme(s)) => comp = comp.with_spme(s),
-                            None => {}
-                        }
-                        Box::new(comp)
-                    }
-                };
                 let neighbor_cutoff = model.neighbor_cutoff().ok_or_else(|| {
                     ModenaError::Config(
                         "force model must provide its physical neighbor cutoff".into(),
@@ -399,6 +366,11 @@ impl Simulation {
         let physical_signature = physical_signature(config, &system, base_dir, provider.as_ref())?;
         let count = constraints.as_ref().map_or(0, Constraints::count);
         system.set_constraint_count(count)?;
+        // Define the domain with the deterministic initial geometry. Scaled
+        // checkpoint edges must be tested against the original shape bound.
+        let mut barostat = build_barostat(config, &system, constraints.as_ref(), || {
+            build_native_model(config, base_dir, max_species)
+        })?;
         let com_eligible = !matches!(config.integrator, IntegratorSpec::LangevinBaoab { .. })
             && model.conserves_total_momentum(&system);
         system.set_conserved_com_dof(if com_eligible && system.n() > 1 { 3 } else { 0 })?;
@@ -451,7 +423,6 @@ impl Simulation {
         crate::config::validation::validate_system(config, &system)?;
         let mut integrator = build_integrator(&config.integrator, constraints.clone());
         let mut thermostat = build_thermostat(&config.thermostat, &config.integrator);
-        let mut barostat = build_barostat(&config.barostat)?;
 
         let mut restored_model = None;
         if let Some(cp) = checkpoint {
@@ -532,6 +503,7 @@ impl Simulation {
                 }
             }
         }
+        barostat.validate_runner_system(&system)?;
         check_setup_stop(stop)?;
         // Evaluate once after all initialization projections. Continuation already owns F/E/W.
         let current_model = match restored_model {
@@ -605,7 +577,9 @@ impl Simulation {
         };
 
         let ensemble = match config.barostat {
-            Some(BarostatSpec::MonteCarlo { .. }) => Ensemble::CanonicalNpt,
+            Some(BarostatSpec::MonteCarlo { .. } | BarostatSpec::MolecularMonteCarlo { .. }) => {
+                Ensemble::CanonicalNpt
+            }
             Some(_) => Ensemble::EquilibrationNpt,
             None => match config.integrator {
                 IntegratorSpec::LangevinBaoab { gamma, .. } if gamma > 0.0 => Ensemble::Nvt,
@@ -945,6 +919,11 @@ impl Simulation {
 
     fn advance(&mut self) -> Result<Energies> {
         self.ensure_current_model()?;
+        // Reserve both generation numbers before a controller can commit.
+        let moved_generation = self
+            .geometry_generation
+            .checked_add(2)
+            .ok_or_else(|| ModenaError::Physics("runner geometry generation overflow".into()))?;
         self.bump_geometry_generation()?;
         let out = self.integrator.step_with_stress(
             &mut self.system,
@@ -972,20 +951,19 @@ impl Simulation {
         if let Some(t) = &mut self.thermostat {
             t.apply(&mut self.system, self.dt);
         }
-        let updated = self.barostat.evaluate_move(
+        let updated = self.barostat.evaluate_runner_move(
             &mut self.system,
-            &*self.model,
+            &mut self.model,
             &mut self.neighbors,
-            model.energy,
-            &Virial {
-                w: model.scalar_virial,
-            },
+            &model,
             self.dt,
         )?;
         let moved = updated.is_some();
+        let mut prepared_endpoint = None;
         if let Some(updated) = updated {
-            self.bump_geometry_generation()?;
-            model = updated;
+            self.geometry_generation = moved_generation;
+            model = updated.model;
+            prepared_endpoint = updated.endpoint;
             if let Some(interval) = &mut interval {
                 let mut reasons = match &interval.model_average {
                     TensorAvailability::Missing(reasons) => reasons.clone(),
@@ -1000,9 +978,10 @@ impl Simulation {
                 interval.scalar = None;
             }
         }
-        self.endpoint = match pre_controller_endpoint {
-            Some(endpoint) if self.thermostat.is_none() && !moved => endpoint,
-            None if moved => {
+        self.endpoint = match (prepared_endpoint, pre_controller_endpoint) {
+            (Some(endpoint), _) => endpoint,
+            (_, Some(endpoint)) if self.thermostat.is_none() && !moved => endpoint,
+            (_, None) if moved => {
                 let unavailable = legacy_missing(model.energy, model.scalar_virial);
                 endpoint_pressure(&self.system, &unavailable, self.constraints.as_ref())?
             }
@@ -1480,6 +1459,48 @@ fn conserved_zero_com_dof(system: &System) -> usize {
     }
 }
 
+fn build_native_model(
+    config: &InputConfig,
+    base_dir: &Path,
+    max_species: Option<u32>,
+) -> Result<Box<dyn ForceModel>> {
+    let (pair_model, _) = build_model(&config.model, base_dir)?;
+    // Species-range validation: a multi-species structure (rocksalt sets
+    // species {0,1}; random_alloy whatever it was asked for) fed to a
+    // single-type model would panic with "index out of bounds" inside the
+    // parallel force fold — an unhelpful crash at runtime instead of a
+    // config error.
+    if let Some(max_sp) = max_species {
+        let n_types = pair_model.potential.n_types();
+        if max_sp as usize >= n_types {
+            return Err(ModenaError::Config(format!(
+                "structure uses species index {max_sp}, but the pair model \
+         has only {n_types} type{s}; configure the model with \
+         matching [[model.types]] entries",
+                s = if n_types == 1 { "" } else { "s" }
+            )));
+        }
+    }
+    let ewald = build_electrostatics(&config.electrostatics)?;
+    // Wrap in a composite only when there is something to compose (bonded
+    // topology or Ewald); otherwise the bare pair model stands alone.
+    Ok(match (&config.topology, &ewald) {
+        (None, None) => Box::new(pair_model),
+        _ => {
+            let mut comp = CompositeForceModel::new(pair_model);
+            if let Some(topo_spec) = &config.topology {
+                comp = comp.with_bonded(BondedForceModel::new(build_topology(topo_spec)));
+            }
+            match ewald {
+                Some(LongRangeForceModel::Ewald(e)) => comp = comp.with_ewald(e),
+                Some(LongRangeForceModel::Spme(s)) => comp = comp.with_spme(s),
+                None => {}
+            }
+            Box::new(comp)
+        }
+    })
+}
+
 fn build_model(spec: &ModelSpec, base_dir: &Path) -> Result<(PairForceModel, f64)> {
     let potential: Box<dyn PairPotential> = match spec {
         ModelSpec::AseEmt(_) => {
@@ -1806,8 +1827,23 @@ fn build_electrostatics(spec: &Option<EwaldSpec>) -> Result<Option<LongRangeForc
 
 /// Translate the TOML barostat spec into a `Barostat`. `None` → constant-volume
 /// (`NoneBarostat`), applied as a no-op each step.
-fn build_barostat(spec: &Option<BarostatSpec>) -> Result<Box<dyn Barostat>> {
-    let result: Box<dyn Barostat> = match spec {
+fn build_barostat(
+    config: &InputConfig,
+    initial_system: &System,
+    constraints: Option<&Constraints>,
+    build_native: impl FnOnce() -> Result<Box<dyn ForceModel>>,
+) -> Result<Box<dyn Barostat>> {
+    let result: Box<dyn Barostat> = match &config.barostat {
+        Some(spec @ BarostatSpec::MolecularMonteCarlo { .. }) => {
+            Box::new(MolecularMonteCarloBarostat::new(
+                initial_system,
+                constraints
+                    .ok_or_else(|| ModenaError::Config("molecular MC requires rigid water".into()))?
+                    .clone(),
+                build_native()?,
+                spec,
+            )?)
+        }
         Some(BarostatSpec::MonteCarlo {
             target_pressure,
             target_temperature,

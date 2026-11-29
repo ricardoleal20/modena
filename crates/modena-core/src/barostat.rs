@@ -10,8 +10,8 @@
 //! Canonical isotropic NPT uses [`MonteCarloBarostat`] with a canonical
 //! temperature controller. [`BerendsenBarostat`] is equilibration only. The
 //! direct legacy [`ParrinelloRahman`] and tensor-driven anisotropic APIs remain
-//! experimental; production configuration rejects them. Constrained box
-//! rescaling is unsupported until the required coupling and stress exist.
+//! experimental; production configuration rejects them. Native rigid water
+//! supports molecular-center Monte Carlo coupling with Langevin BAOAB.
 
 use crate::error::{ModenaError, Result};
 use crate::force_model::ForceModel;
@@ -29,6 +29,15 @@ use crate::system::{SimBox, System};
 
 mod molecular;
 pub use molecular::MolecularVolumeGeometry;
+mod molecular_controller;
+pub use molecular_controller::MolecularMonteCarloBarostat;
+
+/// Cached evaluation and, when prepared before committing, endpoint pressure
+/// for an accepted box move.
+pub struct BarostatMove {
+    pub model: ModelEvaluation,
+    pub endpoint: Option<PressureObservation>,
+}
 
 /// Pressure coupling. Applied once per step; scales the box and all positions.
 pub trait Barostat: Send {
@@ -85,6 +94,36 @@ pub trait Barostat: Send {
         neighbors.force_rebuild(system);
         system.zero_forces();
         model.evaluate(system, neighbors).map(Some)
+    }
+    /// Runner hook for barostats that stage a trial with an independent model.
+    fn evaluate_runner_move(
+        &mut self,
+        system: &mut System,
+        model: &mut Box<dyn ForceModel>,
+        neighbors: &mut NeighborList,
+        current: &ModelEvaluation,
+        dt: f64,
+    ) -> Result<Option<BarostatMove>> {
+        self.evaluate_move(
+            system,
+            model.as_ref(),
+            neighbors,
+            current.energy,
+            &Virial {
+                w: current.scalar_virial,
+            },
+            dt,
+        )
+        .map(|updated| {
+            updated.map(|model| BarostatMove {
+                model,
+                endpoint: None,
+            })
+        })
+    }
+    /// Check the configured domain after initializing or restoring geometry.
+    fn validate_runner_system(&self, _system: &System) -> Result<()> {
+        Ok(())
     }
     fn checkpoint_state(&self) -> Result<Value> {
         Ok(Value::Null)

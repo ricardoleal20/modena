@@ -87,6 +87,7 @@ impl From<triclinic::BuildReport> for NeighborBuildDiagnostics {
     }
 }
 
+#[derive(Clone)]
 pub struct NeighborList {
     cutoff: f64,
     skin: f64,

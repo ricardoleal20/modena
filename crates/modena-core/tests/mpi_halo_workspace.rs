@@ -68,7 +68,8 @@ fn assert_serial_match(
     assert!((actual.potential - expected).abs() < 1e-10);
     assert!((actual.virial - virial.w).abs() < 1e-10);
     assert_eq!(actual.forces.len(), 3 * indices.len());
-    for (&global, components) in indices.iter().zip(actual.forces.chunks_exact(3)) {
+    let (forces, _) = actual.forces.as_chunks::<3>();
+    for (&global, components) in indices.iter().zip(forces) {
         for (&force, serial_force) in components.iter().zip(serial.force(global).0) {
             assert!(
                 (force - serial_force).abs() < 1e-10,

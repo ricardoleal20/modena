@@ -1,0 +1,6 @@
+# B11 resident GPU implementation
+
+1. Implement the device-owned position, velocity and force state. Reuse the existing all-pairs shader, submit velocity Verlet batches and expose explicit snapshot readback and transfer accounting. The initial 32-step Metal tests cover batched equivalence and CPU comparison.
+2. Record full-rate kinetic energy, potential and scalar virial on device. Reduce on the GPU after the second kick. Write one compact record per physical step and map only those records per batch. Keep full-state maps separate and preserve the existing unobserved advance API. Test history against an explicit observation every step, chunk boundaries and errors.
+3. Add an explicit option on the normal CLI run path and a library runner for the declared domain. Reuse input normalization, initial conditions, output units, log and frame cadence, and the existing NVE monitor. Use compact full-rate energy records for conservation and map positions only at requested observations. Make unsupported controllers, geometry, force models and checkpoint settings fail clearly. Verify the path through a real Metal run and preserve default CPU behavior.
+4. Run the 256-atom f32 and timestep gates. Benchmark fenced full runs and report the logical transfer traces, platform, sample losses and numerical scope.

@@ -28,6 +28,25 @@ whole report and a separate `run metadata = {JSON}` line (core ensemble, DOF,
 pressure convention and optional provider identity). The energy diagnostics line
 retains its existing format. See the [B06 metric definitions](https://github.com/ricardoleal20/modena/blob/main/docs/B06_ENERGY_DIAGNOSTICS.md).
 
+## Resident GPU velocity Verlet
+
+Build with the optional GPU backend and request resident integration explicitly.
+
+```sh
+cargo build --locked --release -p modena-cli --features gpu
+./target/release/modena run --resident-gpu -i examples/argon_nve.toml
+```
+
+The resident mode supports fresh, fixed orthorhombic NVE runs for up to 8,192
+free atoms with one shifted-force Lennard-Jones species and equal masses.
+Use velocity Verlet and a cutoff shorter than half every edge. The device
+keeps positions, velocities and forces in f32. The host reads compact
+conservation records for every step and full state at requested output
+boundaries. The CLI and thermo CSV report scalar pair pressure and virial.
+Pressure JSONL identifies the unavailable tensor component and leaves the
+endpoint scalar and interval null. The run prints host transfer counts and
+reports a configuration error for unsupported inputs.
+
 ## Native LJ snapshot
 
 `modena snapshot` reads exactly one strict JSON request from stdin and writes

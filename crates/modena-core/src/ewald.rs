@@ -208,8 +208,9 @@ impl EwaldForceModel {
             for j in 0..n {
                 let rj = Vec3::new(pos[3 * j], pos[3 * j + 1], pos[3 * j + 2]);
                 let phase = kv.k.dot(rj);
-                re += q[j] * libm::cos(phase);
-                im += q[j] * libm::sin(phase);
+                let (s, c) = libm::sincos(phase);
+                re += q[j] * c;
+                im += q[j] * s;
             }
             u += 2.0 * two_pi_over_v * w * (re * re + im * im);
         }
@@ -463,11 +464,9 @@ impl EwaldForceModel {
         // F_i = −(4π/V) q_i (B cos_i − A sin_i) w_k · k,  w_k = e^{−k²/4κ²}/k²,
         // with A = Σ q cos(k·r), B = Σ q sin(k·r). Ewald-b: k-vectors cached
         // per box (rebuilt only on change), ±k symmetry halves the k set
-        // (energy and force both ×2), and the cos/sin phases are computed once
-        // per (k, atom) and reused between the structure-factor and force
-        // passes. Combined ≈4× fewer transcendentals; the arithmetic per term
-        // is the same, so the brute-force decomposition agreement (~1e-10)
-        // carries over unchanged.
+        // (energy and force both ×2). Compute each phase's sine and cosine
+        // with one argument reduction, then use them in both the structure
+        // factor and force passes.
         {
             let kvecs = self.kvecs(&box_size);
             let two_pi_over_v = 2.0 * std::f64::consts::PI / v;
@@ -485,8 +484,7 @@ impl EwaldForceModel {
                 for j in 0..n {
                     let rj = Vec3::new(pos[3 * j], pos[3 * j + 1], pos[3 * j + 2]);
                     let phase = kv.k.dot(rj);
-                    let c = libm::cos(phase);
-                    let s = libm::sin(phase);
+                    let (s, c) = libm::sincos(phase);
                     phases[j] = (c, s);
                     a += q[j] * c;
                     b += q[j] * s;

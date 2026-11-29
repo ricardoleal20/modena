@@ -29,3 +29,9 @@ Use the retained frozen fixtures and the paired CPU example.
 cargo build --release --locked -p modena-core --example spme_ionic_ladder
 python3 bench/b05_equal_accuracy.py target/release/examples/spme_ionic_ladder target/b05-evidence/task8-frozen-20261110-v1 target/b05-evidence/neutral-ionic-rerun
 ```
+
+## Shared argument reduction in direct Ewald
+
+The reciprocal force and energy-only paths now compute sine and cosine together with `libm::sincos` for each phase. This reduces the two independent argument reductions to one, with the same order of force and energy accumulation.
+
+Compare Rust 1.100 release builds before and after the change on the 64-water B08 molecular NPT deck. Run 300 steps with one Rayon thread, alternating build order across five paired repeats per reciprocal cutoff. At 5 Å⁻¹ the paired median speedup was 1.322×, with a range of 1.295–1.348×. At 7 Å⁻¹ it was 1.378×, with a range of 1.238–1.390×. All ten pairs produced byte-identical XYZ and pressure output and equal full-rate energy diagnostics. The 17 electrostatics, strain and molecular-NPT integration tests passed. Raw inputs, logs and binary hashes are in `target/b05-evidence/shared-ewald-phase/`.

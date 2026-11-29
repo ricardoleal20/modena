@@ -143,19 +143,25 @@ impl Constraints {
                 return Err(constraint_error("invalid bond indices or target length"));
             }
         }
+        // Generated water triples are already ordered and disjoint. An ordered
+        // scan proves that property without a per-atom allocation. Preserve
+        // arbitrary caller order by checking occupancy when the scan fails.
+        let mut previous_end = 0;
+        let mut ordered = true;
+        for w in &self.waters {
+            let end = w
+                .first
+                .checked_add(3)
+                .filter(|&end| end <= n)
+                .ok_or_else(|| constraint_error("invalid water indices or triangle geometry"))?;
+            ordered &= w.first >= previous_end;
+            previous_end = end;
+        }
+        if ordered {
+            return Ok(());
+        }
         let mut occupied = vec![false; n];
         for w in &self.waters {
-            if w.first.checked_add(2).is_none_or(|end| end >= n)
-                || !w.d_oh.is_finite()
-                || !w.d_hh.is_finite()
-                || w.d_oh <= 0.0
-                || w.d_hh <= 0.0
-                || w.d_hh >= 2.0 * w.d_oh
-            {
-                return Err(constraint_error(
-                    "invalid water indices or triangle geometry",
-                ));
-            }
             for used in &mut occupied[w.first..w.first + 3] {
                 if *used {
                     return Err(constraint_error("overlapping rigid waters"));

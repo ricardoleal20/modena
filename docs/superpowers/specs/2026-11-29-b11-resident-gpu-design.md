@@ -27,3 +27,17 @@ The release ladder records 200 steps, one warmup and five timed repeats for each
 | 2,048 | 3.3305 | 1.6190 | 1.5791 | 0.6454 |
 
 Values are milliseconds per step, using the median of five wall-time means at `2b716bbe` on a 14-core Apple M3 Pro GPU with Metal. Both local validation campaigns were active during measurement. The ladder excludes device setup and the initial force. It includes full-rate conservation records and the resident path's final fenced full-state observation. File output is outside this timing protocol. At 2,048 atoms the resident run was 5.16× faster than the single-thread CPU and 2.45× faster than host GPU CSR. The CPU remained faster at 256 atoms. Raw repeats and transfer counts are retained in `target/b11-evidence/ladder-2b716bbe/`.
+
+## Reproduction on the integrated core
+
+Rebuild the release ladder on `451b08d9` and execute the 2,048-atom, 200-step workload on the same Metal device. In each of five paired repeats, run single-thread CPU f64, host GPU CSR and resident GPU in a different order. Each invocation warms up with one separate trajectory. Time the complete in-process loop with full-rate conservation records and the resident path's final fenced observation. The local B10 DFT calculations were active during the measurement.
+
+| Engine | Median wall-time mean (ms/step) | Median paired speedup of resident GPU | Range across pairs |
+| --- | ---: | ---: | ---: |
+| CPU f64 | 1.7907 | 3.40× | 3.36–3.44× |
+| Host GPU CSR | 0.9444 | 1.79× | 1.56–1.82× |
+| Resident GPU | 0.5268 | | |
+
+Every timed run reported the ladder's Healthy endpoint energy-drift verdict. The resident path uploaded zero bytes during the timed interval, with 92,512 mapped bytes across the compact history and final full-state observation and two compute submissions. The twelve resident GPU regression tests also passed with a hardware adapter required on the integrated core. The timings above describe the paired 2,048-atom case. The earlier ladder sampled three sizes while the B08 and B10 campaigns were active.
+
+Build and run with `RAYON_NUM_THREADS=1`. Invoke `gpu_ladder ENGINE 2048 200 1` for each engine and repeat the orders `cpu gpu-csr resident`, `resident gpu-csr cpu`, `gpu-csr resident cpu`, `cpu resident gpu-csr` and `resident cpu gpu-csr`. The executable hash, raw CSVs, device logs and paired statistics are in `target/b11-evidence/paired-integrated-451b08d9/`. The hardware test log is `target/b11-evidence/integrated-gpu-88aeb5cb.log`.

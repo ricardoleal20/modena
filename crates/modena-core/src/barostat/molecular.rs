@@ -5,6 +5,13 @@ use crate::stress::ConstraintSolverOptions;
 use crate::system::{SimBox, System};
 use crate::vec3::Vec3;
 
+// B07 treats a squared-distance gap at or below 64 ε × scale as an image
+// tie. Leave an eightfold margin for the represented edges and bond offsets.
+const IMAGE_CERTIFICATE_MARGIN: f64 = 512. * f64::EPSILON;
+// Isotropic steps preserve shape in exact arithmetic. Leave fixed headroom
+// for accumulated rounding without recomputing the volume domain on a move.
+const ASPECT_SLACK: f64 = 1e-8;
+
 /// Isotropic trial geometry for a fully periodic orthorhombic system of disjoint
 /// rigid water triples. Each mass-weighted center scales in fractional space
 /// while the internal Cartesian offsets and velocities are preserved.
@@ -13,12 +20,14 @@ use crate::vec3::Vec3;
 pub struct MolecularVolumeGeometry {
     constraints: Constraints,
     min_box_edge: f64,
+    shape_sum_cap: f64,
 }
 
 impl MolecularVolumeGeometry {
     /// Validate the live system and declare its volume domain. The shortest
-    /// edge must strictly exceed twice the larger of `cutoff` and the longest
-    /// allowed bond length. A cutoff of zero supports noninteracting systems.
+    /// edge must strictly exceed both twice `cutoff` and a bond-image bound
+    /// which accounts for the cell shape. A cutoff of zero supports
+    /// noninteracting systems.
     pub fn new(system: &System, constraints: Constraints, cutoff: f64) -> Result<Self> {
         if constraints.waters.is_empty() || !constraints.bonds.is_empty() {
             return Err(ModenaError::Config(
@@ -30,6 +39,7 @@ impl MolecularVolumeGeometry {
                 "molecular volume cutoff must be finite and nonnegative".into(),
             ));
         }
+        require_orthorhombic_cell(system.box_size)?;
         constraints.validate_parameters()?;
         let longest_bond = constraints
             .waters
@@ -38,7 +48,23 @@ impl MolecularVolumeGeometry {
             .fold(0., f64::max);
         let squared = longest_bond * longest_bond;
         let allowed_length = (squared + squared_tolerance(squared)).sqrt().next_up();
-        let min_box_edge = 2. * cutoff.max(allowed_length);
+
+        // Let L be the shortest edge, R the longest allowed bond and S the
+        // upper bound on sum((edge/L)^2). B07's closest-image gap is at least
+        // L(L - 2R). Requiring this lower bound to exceed δ S L² and δ covers
+        // δ max(S L², 1, R²), since L > 2R and S >= 1.
+        let shape_sum_cap = (shape_sum_upper(system.box_size) * (1. + ASPECT_SLACK)).next_up();
+        let denominator = (1. - IMAGE_CERTIFICATE_MARGIN * shape_sum_cap).next_down();
+        if denominator <= 0. {
+            return Err(ModenaError::Config(
+                "cell aspect ratio is too large to certify molecular bond images".into(),
+            ));
+        }
+        let relative_bound = (2. * allowed_length / denominator).next_up();
+        let absolute_bound = (allowed_length
+            + (allowed_length * allowed_length + IMAGE_CERTIFICATE_MARGIN).sqrt())
+        .next_up();
+        let min_box_edge = relative_bound.max(absolute_bound).max(2. * cutoff);
         if !min_box_edge.is_finite() {
             return Err(ModenaError::Config(
                 "molecular volume edge bound is not representable".into(),
@@ -47,6 +73,7 @@ impl MolecularVolumeGeometry {
         let geometry = Self {
             constraints,
             min_box_edge,
+            shape_sum_cap,
         };
         geometry.validate(system)?;
         Ok(geometry)
@@ -64,8 +91,8 @@ impl MolecularVolumeGeometry {
 
     /// Validate the live system and construct a separate trial system.
     ///
-    /// `None` denotes an ordinary rejection at the fixed edge bound. Invalid
-    /// live state or unrepresentable trial geometry returns an error. If the
+    /// `None` denotes an ordinary rejection outside the fixed cell domain.
+    /// Invalid live state or unrepresentable trial geometry returns an error. If the
     /// cell rounds to its original value, the result is an unchanged clone.
     /// A changed trial has a zeroed force buffer that must be evaluated before
     /// it can replace the live system.
@@ -80,10 +107,16 @@ impl MolecularVolumeGeometry {
         if cell == system.box_size {
             return Ok(Some(system.clone()));
         }
-        if !valid_cell(cell) {
+        if !finite_positive_edges(cell) {
             return Err(geometry_error("unrepresentable trial cell"));
         }
         if !self.inside_edge_bound(cell) {
+            return Ok(None);
+        }
+        if !finite_positive_volume(cell) {
+            return Err(geometry_error("unrepresentable trial volume"));
+        }
+        if shape_sum_upper(cell) > self.shape_sum_cap {
             return Ok(None);
         }
 
@@ -140,12 +173,10 @@ impl MolecularVolumeGeometry {
     }
 
     fn validate(&self, system: &System) -> Result<ConstraintGeometry> {
-        if system.box_size.is_triclinic() {
-            return Err(ModenaError::Config(
-                "molecular volume geometry requires an orthorhombic cell".into(),
-            ));
-        }
-        if !valid_cell(system.box_size) || !self.inside_edge_bound(system.box_size) {
+        require_orthorhombic_cell(system.box_size)?;
+        if !self.inside_edge_bound(system.box_size)
+            || shape_sum_upper(system.box_size) > self.shape_sum_cap
+        {
             return Err(geometry_error(
                 "cell is outside the molecular volume domain",
             ));
@@ -174,15 +205,40 @@ impl MolecularVolumeGeometry {
     }
 }
 
-fn valid_cell(cell: SimBox) -> bool {
+fn require_orthorhombic_cell(cell: SimBox) -> Result<()> {
+    if cell.is_triclinic() {
+        return Err(ModenaError::Config(
+            "molecular volume geometry requires an orthorhombic cell".into(),
+        ));
+    }
+    if !finite_positive_edges(cell) || !finite_positive_volume(cell) {
+        return Err(geometry_error("unrepresentable live cell"));
+    }
+    Ok(())
+}
+
+fn finite_positive_edges(cell: SimBox) -> bool {
+    cell.size
+        .0
+        .into_iter()
+        .all(|edge| edge.is_finite() && edge > 0.)
+}
+
+fn finite_positive_volume(cell: SimBox) -> bool {
     let volume = cell.volume();
-    volume.is_finite()
-        && volume > 0.
-        && cell
-            .size
-            .0
-            .into_iter()
-            .all(|edge| edge.is_finite() && edge > 0.)
+    volume.is_finite() && volume > 0.
+}
+
+fn shape_sum_upper(cell: SimBox) -> f64 {
+    let shortest = cell.size.0.into_iter().fold(f64::INFINITY, f64::min);
+    let sum = cell
+        .size
+        .0
+        .into_iter()
+        .map(|edge| (edge / shortest).powi(2))
+        .sum::<f64>();
+    // Each ratio is >= 1. Bound rounding across division, squaring and sum.
+    (sum * (1. + 16. * f64::EPSILON)).next_up()
 }
 
 fn squared_tolerance(squared: f64) -> f64 {
@@ -356,6 +412,58 @@ mod tests {
             .trial(&system, 3. * 0.27_f64.ln())
             .unwrap()
             .is_none());
+    }
+
+    fn elongated_fixture() -> (System, Constraints) {
+        let mut system = System::new(SimBox::from_array([10., 1000., 1000.]));
+        system.resize(3);
+        system.set_constraint_count(3).unwrap();
+        let component = 0.5_f64.sqrt();
+        system.set_pos(0, Vec3::new(2., 2., 2.));
+        system.set_pos(1, Vec3::new(2. - component, 2. + component, 2.));
+        system.set_pos(2, Vec3::new(2. + component, 2. + component, 2.));
+        let constraints = Constraints {
+            bonds: vec![],
+            waters: vec![water(0)],
+        };
+        (system, constraints)
+    }
+
+    #[test]
+    fn rejects_numerically_ambiguous_compression_before_building_the_trial() {
+        let (system, constraints) = elongated_fixture();
+        let geometry = MolecularVolumeGeometry::new(&system, constraints, 0.).unwrap();
+        // Long axes raise the squared-distance tie tolerance. This edge is
+        // above twice the longest allowed bond but inside the tie margin.
+        let near_tie = 2. * (2. + 1e-10_f64).sqrt() + 1e-10;
+        let log_delta = 3. * (near_tie / system.box_size.size.0[0]).ln();
+        assert!(geometry.trial(&system, log_delta).unwrap().is_none());
+        assert!(geometry.min_box_edge() > near_tie);
+
+        let above_bound = geometry.min_box_edge() * (1. + 64. * f64::EPSILON);
+        let log_delta = 3. * (above_bound / system.box_size.size.0[0]).ln();
+        let trial = geometry.trial(&system, log_delta).unwrap().unwrap();
+        let hh = trial.box_size.min_image(trial.pos(2) - trial.pos(1));
+        assert!((hh.norm2() - 2.).abs() < 1e-12);
+        assert!(geometry.trial(&trial, 0.1).unwrap().is_some());
+    }
+
+    #[test]
+    fn disallows_cells_outside_the_certified_aspect_family() {
+        let (system, constraints) = elongated_fixture();
+        let geometry = MolecularVolumeGeometry::new(&system, constraints.clone(), 0.).unwrap();
+        let mut wider = system;
+        wider.box_size = SimBox::from_array([10., 1010., 1000.]);
+        assert!(MolecularVolumeGeometry::new(&wider, constraints, 0.).is_ok());
+        assert!(geometry.trial(&wider, 0.1).is_err());
+    }
+
+    #[test]
+    fn rejects_positive_trial_edges_below_the_bound_even_if_volume_underflows() {
+        let (system, constraints) = fixture();
+        let geometry = MolecularVolumeGeometry::new(&system, constraints, 2.).unwrap();
+        assert_eq!(geometry.min_box_edge(), 4.);
+        assert!(geometry.trial(&system, -1200.).unwrap().is_none());
     }
 
     #[test]

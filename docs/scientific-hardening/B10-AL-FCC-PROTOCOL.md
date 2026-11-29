@@ -21,6 +21,14 @@ Use two conventional four-atom cells. The first has an FCC lattice constant of 4
 
 For each row measure its difference from the high comparison for both structures. The limits are 1 meV/atom for the absolute free-energy difference, 0.01 eV/Å for the largest force component and 0.1 GPa for the largest stress component. The coarse k-grid measures sensitivity. Failure at the adjacent resolution identifies an unresolved axis. Validate stress sign and energy-force consistency against two-sided finite differences before using any candidate as a label.
 
+The twelve registered calculations at `686d9f9` completed successfully. Each adjacent-resolution test passed. At 8³ the largest differences from 10³ were 0.1815 meV/atom, 0.001245 eV/Å and 0.07840 GPa across the two structures. At 6³ the free-energy differences reached 7.680 and 7.797 meV/atom, and the perturbed-cell stress difference reached 0.1395 GPa. The raw record is `target/b10-evidence/qe76-convergence-686d9f9/`.
+
+## Combined settings and independent derivatives
+
+Check the combined lower-cost setting of 45/360 Ry, 8³ and SCF threshold 1e-8 Ry against the existing high comparison. Use both structures and the original 1 meV/atom, 0.01 eV/Å and 0.1 GPa limits.
+
+For force and stress use the sheared displaced cell and SSSP PAW settings 45/360 Ry, 8³ and SCF threshold 1e-10 Ry. Compare the first atom's x force to the negative central free-energy derivative at displacements of 0.005 Å and 0.0025 Å. Compare the tensile xx stress to the central affine free-energy derivative divided by cell volume at strain increments 0.002 and 0.001. Both increments must agree with the direct outputs within 0.003 eV/Å and 0.08 GPa respectively. Record an explicit failure if a basis-grid crossing at either increment prevents agreement.
+
 The parser retains QE's variational, smeared Helmholtz free energy and the internal energy separately. The forces and stress accompany the free energy. Output forces are in eV/Å and stress in GPa with tension positive. The original QE XML uses Hartree and Bohr and reports compression-positive stress. [PW input documentation](https://www.quantum-espresso.org/Doc/INPUT_PW.html)
 
 The convergence structures are calibration inputs. The subsequent dataset and force-model evaluation require independent structure groups, frozen train/calibration/test splits, uncertainty measurement and an out-of-domain test.

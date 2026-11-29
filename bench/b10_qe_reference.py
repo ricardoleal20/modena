@@ -57,8 +57,8 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def input_deck(family, settings, pseudo_name):
-    cell, positions = STRUCTURES[family]
+def input_deck(family, settings, pseudo_name, *, structure=None):
+    cell, positions = STRUCTURES[family] if structure is None else structure
     cell_rows = [" ".join(f"{value:.12f}" for value in row) for row in cell]
     position_rows = ["Al " + " ".join(f"{value:.12f}" for value in row) for row in positions]
     mesh = settings.mesh
@@ -118,12 +118,12 @@ def read_result(xml):
     }
 
 
-def run_case(binary, pseudo, campaign, family, identifier, settings, timeout):
+def run_case(binary, pseudo, campaign, family, identifier, settings, timeout, *, structure=None):
     case = campaign / family / identifier
     case.mkdir(parents=True)
     (case / pseudo.name).symlink_to(pseudo)
     deck = case / "input.in"
-    deck.write_text(input_deck(family, settings, pseudo.name), encoding="utf-8")
+    deck.write_text(input_deck(family, settings, pseudo.name, structure=structure), encoding="utf-8")
     stdout, stderr = case / "output.log", case / "stderr.log"
     start = time.monotonic()
     row = {"settings": asdict(settings), "data_directory": str(case.relative_to(campaign))}

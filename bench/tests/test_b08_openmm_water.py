@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from b08_openmm_water import build_reference
+from b08_liquid_pilot import WATERS, maximum_bond_error
 
 try:
     import openmm as mm
@@ -15,6 +16,12 @@ except ModuleNotFoundError:
 
 @unittest.skipIf(mm is None, "requires the optional B08 OpenMM reference environment")
 class ReferenceHamiltonian(unittest.TestCase):
+    def test_bond_check_rejects_nonfinite_hydrogen(self):
+        positions = [[0.0, 0.0, 0.0] for _ in range(3 * WATERS)]
+        positions[1][2] = math.nan
+        with self.assertRaisesRegex(ValueError, "finite atom coordinates"):
+            maximum_bond_error(positions, 12.0)
+
     def test_real_openmm_shifted_force_and_rigid_exclusions(self):
         angle = math.radians(109.47)
         separation = 4.0

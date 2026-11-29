@@ -1,5 +1,7 @@
 # B08 volume measure and reference preflight
 
+The [paired liquid follow-up](B08-LIQUID-DENSITY-RDF.md) completed both timesteps. Coordination and RDF passed their comparison margins. Density remains inconclusive at the achieved sample size.
+
 ## Ideal rigid-gas case
 
 The gas gate targets the molecular Monte Carlo kernel at reduced temperature 1 and pressure 0.01. Use four disjoint rigid water triples in a cubic cell. The trial model contributes exactly zero energy, forces and virial. The fixed guard radius is 2, so trial edges greater than 4 are admissible and the analytic support is `V > 64`. Use O–H length 1 and H–O–H angle 109.47°, with the ordinary MODENA water masses. Use symmetric log-volume increments with half-width 0.8. Every call attempts a move and any rejected call contributes its retained volume to the chain.

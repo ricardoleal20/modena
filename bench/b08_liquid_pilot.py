@@ -1,6 +1,7 @@
 """Fixed short direct-Ewald/OpenMM pilot for the B08 liquid workflow."""
 
 import argparse
+from dataclasses import dataclass
 import json
 import math
 import os
@@ -12,27 +13,36 @@ from b08_openmm_water import build_reference
 
 WATERS = 64
 TEMPERATURE = 298.15
-DT_PS = 0.0005
 FRICTION_PER_PS = 5.0
 CUTOFF = 5.5
-SEED = 601
-STEPS = 200
-MOVE_EVERY = 20
 KAPPA = 0.65
 MASS_DENSITY_NUMERATOR = WATERS * (15.9994 + 2 * 1.008) * 1.66053906660
+
+
+@dataclass(frozen=True)
+class Protocol:
+    dt_ps: float = 0.0005
+    seed: int = 601
+    steps: int = 200
+    move_every: int = 20
+    sample_every: int = 20
+    kspace_cutoff: float = 7.0
+    native_timeout_seconds: int = 1800
 
 
 def maximum_bond_error(positions, edge_angstrom):
     import numpy as np
 
     water = np.asarray(positions).reshape(WATERS, 3, 3)
+    if not math.isfinite(edge_angstrom) or edge_angstrom <= 0.0 or not np.all(np.isfinite(water)):
+        raise ValueError("bond check requires finite atom coordinates and a positive finite box edge")
     delta = water[:, [1, 2, 2]] - water[:, [0, 0, 1]]
     delta -= edge_angstrom * np.rint(delta / edge_angstrom)
     expected = [1.0, 1.0, 2.0 * math.sin(math.radians(109.47) / 2.0)]
     return float(np.max(np.abs(np.linalg.norm(delta, axis=2) - expected)))
 
 
-def run_native(cli, directory):
+def run_native(cli, directory, cfg):
     deck = directory / "input.toml"
     deck.write_text(f'''units = "real"
 [structure]
@@ -52,33 +62,33 @@ epsilon = 0.0
 method = "ewald"
 kappa = {KAPPA}
 real_cutoff = {CUTOFF}
-kspace_cutoff = 7.0
+kspace_cutoff = {cfg.kspace_cutoff}
 [integrator]
 type = "langevin_baoab"
-dt = {DT_PS}
+dt = {cfg.dt_ps}
 target_temperature = {TEMPERATURE}
 gamma = {FRICTION_PER_PS}
-seed = {SEED + 1000}
+seed = {cfg.seed + 1000}
 [barostat]
 type = "molecular_monte_carlo"
 target_pressure = 1.0
 target_temperature = {TEMPERATURE}
 max_log_volume = 0.018
-interval = {MOVE_EVERY}
-seed = {SEED + 2000}
+interval = {cfg.move_every}
+seed = {cfg.seed + 2000}
 [run]
-steps = {STEPS}
-seed = {SEED}
+steps = {cfg.steps}
+seed = {cfg.seed}
 initial_temperature = {TEMPERATURE}
-log_every = {MOVE_EVERY}
-trajectory_every = {MOVE_EVERY}
+log_every = {cfg.sample_every}
+trajectory_every = {cfg.sample_every}
 pressure_jsonl = "pressure.jsonl"
 trajectory_file = "positions.xyz"
 ''', encoding="utf-8")
     started = time.perf_counter()
     with (directory / "native.log").open("xb") as log:
         subprocess.run(
-            [str(cli), "run", "-i", str(deck)], check=True, timeout=1800,
+            [str(cli), "run", "-i", str(deck)], check=True, timeout=cfg.native_timeout_seconds,
             stdout=log, stderr=subprocess.STDOUT, env={**os.environ, "RAYON_NUM_THREADS": "1"},
         )
     elapsed = time.perf_counter() - started
@@ -89,7 +99,7 @@ trajectory_file = "positions.xyz"
     volumes = {row["step"]: row["endpoint"]["volume"] for row in records}
     xyz = (directory / "positions.xyz").read_text(encoding="utf-8").splitlines()
     atoms = 3 * WATERS
-    steps = list(range(0, STEPS + 1, MOVE_EVERY))
+    steps = list(range(0, cfg.steps + 1, cfg.sample_every))
     if list(volumes) != steps or len(xyz) != len(steps) * (atoms + 2):
         raise ValueError("missing or misaligned native samples")
     frames, max_error = [], 0.0
@@ -99,18 +109,18 @@ trajectory_file = "positions.xyz"
         frame = [[float(v) for v in line.split()[1:]] for line in xyz[offset + 2:offset + 2 + atoms]]
         frames.append(frame)
         max_error = max(max_error, maximum_bond_error(frame, math.cbrt(volumes[step])))
-    return frames[0], volumes, elapsed, max_error
+    return frames, volumes, elapsed, max_error
 
 
-def run_openmm(positions, volume_angstrom):
+def run_openmm(positions, volume_angstrom, cfg):
     import numpy as np
     import openmm as mm
     from openmm import unit
 
     edge_angstrom = math.cbrt(volume_angstrom)
     system = build_reference([edge_angstrom] * 3, WATERS, CUTOFF, KAPPA, [80] * 3)
-    integrator = mm.LangevinMiddleIntegrator(TEMPERATURE, FRICTION_PER_PS, DT_PS)
-    integrator.setRandomNumberSeed(SEED + 3000)
+    integrator = mm.LangevinMiddleIntegrator(TEMPERATURE, FRICTION_PER_PS, cfg.dt_ps)
+    integrator.setRandomNumberSeed(cfg.seed + 3000)
     integrator.setConstraintTolerance(1e-10)
     context = mm.Context(system, integrator, mm.Platform.getPlatformByName("Reference"))
     nm = 0.1 * np.asarray(positions).reshape(WATERS, 3, 3)
@@ -120,9 +130,9 @@ def run_openmm(positions, volume_angstrom):
     whole = nm[:, :1, :] + offsets
     context.setPositions(whole.reshape(-1, 3))
     context.applyConstraints(1e-10)
-    context.setVelocitiesToTemperature(TEMPERATURE, SEED + 4000)
+    context.setVelocitiesToTemperature(TEMPERATURE, cfg.seed + 4000)
     context.applyVelocityConstraints(1e-10)
-    rng = np.random.default_rng(SEED + 5000)
+    rng = np.random.default_rng(cfg.seed + 5000)
     beta = 1.0 / (0.00831446261815324 * TEMPERATURE)
     # 1 atm in kJ/mol/nm^3 using the exact atmosphere and Avogadro constant.
     pressure = 101325 * 1e-27 * 6.02214076e23 / 1000
@@ -131,8 +141,8 @@ def run_openmm(positions, volume_angstrom):
     volumes = [volume_angstrom]
     oxygen_positions = [whole[:, 0, :].tolist()]
     max_error = maximum_bond_error(10 * whole, 10 * edge)
-    for _ in range(0, STEPS, MOVE_EVERY):
-        integrator.step(MOVE_EVERY)
+    for step in range(cfg.move_every, cfg.steps + 1, cfg.move_every):
+        integrator.step(cfg.move_every)
         state = context.getState(getPositions=True, getEnergy=True)
         current = state.getPositions(asNumpy=True).value_in_unit(unit.nanometer).reshape(WATERS, 3, 3)
         volume = edge ** 3
@@ -156,9 +166,10 @@ def run_openmm(positions, volume_angstrom):
             else:
                 context.setPeriodicBoxVectors(*np.diag([edge] * 3))
                 context.setPositions(current.reshape(-1, 3))
-        volumes.append((10 * edge) ** 3)
-        oxygen_positions.append(current[:, 0, :].tolist())
-        max_error = max(max_error, maximum_bond_error(10 * current, 10 * edge))
+        if step % cfg.sample_every == 0:
+            volumes.append((10 * edge) ** 3)
+            oxygen_positions.append(current[:, 0, :].tolist())
+            max_error = max(max_error, maximum_bond_error(10 * current, 10 * edge))
     return volumes, oxygen_positions, max_error
 
 
@@ -169,9 +180,10 @@ def main():
     args = parser.parse_args()
     directory = args.output_directory.resolve()
     directory.mkdir()
-    positions, native, native_wall, native_bonds = run_native(args.modena.resolve(strict=True), directory)
+    cfg = Protocol()
+    frames, native, native_wall, native_bonds = run_native(args.modena.resolve(strict=True), directory, cfg)
     started = time.perf_counter()
-    reference, oxygens, reference_bonds = run_openmm(positions, native[0])
+    reference, oxygens, reference_bonds = run_openmm(frames[0], native[0], cfg)
     result = {
         "scope": "200 steps and one seed, workflow preflight",
         "native_wall_seconds": native_wall,

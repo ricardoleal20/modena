@@ -77,6 +77,12 @@ The independent mesh regression retains the historical outside-excluded 32^3 err
 
 The polynomial predicts a native-minus-MODENA energy change of −2.248123235e-6 in reduced units. The maximum absolute unexplained difference was 3.64e-11 across all fifteen comparisons. The O–O table gave zero change because the nearest O–O distance was 2.880, above its 2.5 cutoff. The five initial states use one geometry with different velocities. This is a post-observation diagnosis from the archive. The preregistered energy gates retain their original Failed classification, while interacting dynamics and pressure accuracy still require prospective reference validation.
 
+### Independent translated-water snapshots
+
+`bench/b07_water_reference_bridge.py` registers three reproducible molecular translations of the 32-water fixture before running LAMMPS and MODENA. The third geometry includes a 2.30 O–O distance to exercise the Lennard-Jones table. Evaluate each new snapshot at LAMMPS Ewald requested accuracy `1e-11` and MODENA reciprocal cutoff 12. Apply the independently computed erfc and table terms to the native energy. Compare raw forces and conservative virial components. The limit for all quantities is `2e-6` after scaling each error by one plus the magnitude of its reference value.
+
+All three static comparisons passed. The maximum aligned energy error was `3.75e-11`, the maximum force-component error was `6.20e-8`, and the maximum conservative virial-component error was `9.30e-7`. Both programs used identical positions and velocities for each comparison. The native binary was LAMMPS 22 Jul 2025 Update 6. The frozen MODENA evaluator and all inputs are identified by hashes under `target/b07-evidence/neutral-water-prospective/`. These comparisons cover the conservative contributions on three new geometries. The constrained pressure estimator remains Diagnostic.
+
 ## Gas inference and continuation
 
 | Species | Duration | Passed | Failed | Inconclusive |

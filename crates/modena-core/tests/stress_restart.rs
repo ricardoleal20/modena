@@ -419,6 +419,46 @@ fn unstaged_vv_checkpoint_rejects_a_declared_bond() {
 }
 
 #[test]
+fn legacy_core_constraint_signature_preserves_staged_vv_checkpoints() {
+    use serde_json::json;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = rotor_config(dir.path(), 1, None);
+    config.integrator =
+        serde_json::from_value(json!({"type":"velocity_verlet","dt":0.003})).unwrap();
+    let mut sim = Simulation::from_config_without_outputs(&config, dir.path()).unwrap();
+    sim.run().unwrap();
+    let path = dir.path().join("staged.chk");
+    sim.write_checkpoint(&path).unwrap();
+    let mut core = load_with_stress(&path).unwrap();
+    let mechanical = core.mechanical.continuation.as_mut().unwrap();
+    let pressure = core.stress.as_mut().unwrap();
+    let legacy = json!({"bonds":[{"i":0,"j":1,"d":1.2}],"waters":[]});
+    for signature in [
+        &mut mechanical.physical_signature,
+        &mut pressure.physical_signature,
+    ] {
+        signature.as_object_mut().unwrap().remove("schema");
+        signature["constraints"] = legacy.clone();
+    }
+    save_with_stress(&path, &core).unwrap();
+    assert_eq!(load_with_stress(&path).unwrap().stress, core.stress);
+
+    for (bonds, count) in [
+        (json!([{"i":0,"j":1,"d":-1.2}]), 1),
+        (json!([{"i":0,"j":1,"d":1.2},{"i":1,"j":0,"d":1.2}]), 2),
+    ] {
+        let mut bad = core.clone();
+        let topology = json!({"bonds":bonds,"waters":[]});
+        let mechanical = bad.mechanical.continuation.as_mut().unwrap();
+        mechanical.constraint_count = count;
+        mechanical.physical_signature["constraints"] = topology.clone();
+        bad.stress.as_mut().unwrap().physical_signature["constraints"] = topology;
+        assert_history_rejected(&core, &bad);
+    }
+}
+
+#[test]
 fn stage_history_rejects_unconverged_velocity_projection() {
     use modena_core::constraint_stress::ProjectionStage;
     let good = make_stress_checkpoint_after_rotor_step();

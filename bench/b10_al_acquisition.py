@@ -9,8 +9,7 @@ import numpy as np
 
 from b10_al_dataset import Case, geometry_hash
 from b10_al_ensemble import SCALES, assess, calibrate, descriptors, fit, load_groups, predict, reference_passed, target
-from b10_qe_derivatives import CANDIDATE
-from b10_qe_reference import AL_PSEUDO_SHA256, SETTINGS, convergence, run_case, sha256
+from b10_qe_reference import AL_PSEUDO_SHA256, Settings, convergence, run_case, sha256
 
 POOL = (
     Case("acquisition", "compression_shift", 511, -0.048, -0.048, -0.048, 0.0, 0.14),
@@ -33,6 +32,10 @@ def run(dataset, model_path, binary, pseudo, directory):
             or original["high_setting_validation_sha256"] != sha256(validation_file)):
         raise ValueError("baseline model, labels or validation identities differ")
     manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    label_settings = Settings(**manifest["main_settings"])
+    comparison_settings = Settings(**manifest["validation_settings"])
+    if manifest["pw_x_sha256"] != sha256(binary) or manifest["pseudopotential_sha256"] != sha256(pseudo):
+        raise ValueError("acquisition runtime or pseudopotential differs from the training labels")
     validated = reference_passed(manifest, json.loads(validation_file.read_text(encoding="utf-8")))
     model = original["training_energy_offset_ev_per_atom"], np.asarray(original["members"])
     factor = original["calibration_multiplier"]
@@ -64,9 +67,9 @@ def run(dataset, model_path, binary, pseudo, directory):
         return int(not validated)
 
     _, _, measured = run_case(binary, pseudo, directory, chosen.identifier, "label",
-                              CANDIDATE, 1200, structure=geometry)
+                              label_settings, 2400, structure=geometry)
     _, _, high = run_case(binary, pseudo, directory, chosen.identifier, "validation",
-                          SETTINGS["high"], 1200, structure=geometry)
+                          comparison_settings, 2400, structure=geometry)
     check = convergence({chosen.identifier: {"high": high, "label": measured}})
     write_record(directory / "label_check.json", check)
     if check["comparisons"][chosen.identifier]["label"]["outcome"] != "passed":

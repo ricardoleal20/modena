@@ -45,6 +45,16 @@ The follow-up sensitivity sweep uses these same three geometries and the complet
 
 All six calculations completed. Raising the basis produced differences below 0.070 meV/atom, 0.000058 eV/Å and 0.0040 GPa on every control. Raising the k-grid from 10³ to 12³ changed stress by up to 0.469 GPa and compression free energy by 2.794 meV/atom. The k-grid fails across the three geometries. Keep 60/480 Ry and compare 10³, 12³ and 14³ against 16³ on the same geometries with `--finer-than` to test the metallic sampling directly. Preserve the original limits and pseudo/solver settings.
 
+At 14³ versus 16³, energy and force passed on all three controls. Stress passed at compression (0.0240 GPa) and large distortion (0.0861 GPa). The mixed configuration exceeded the 0.1 GPa limit at 0.1452 GPa. A further comparison of 16³ against 18³ passed all three limits on the three geometries.
+
+| Control | Free energy (meV/atom) | Largest force component (eV/Å) | Largest stress component (GPa) |
+| --- | ---: | ---: | ---: |
+| Mixed | 0.02390 | 0.000102 | 0.07615 |
+| Compression | 0.31453 | 0.000559 | 0.00914 |
+| Large distortion | 0.00471 | 0.000306 | 0.06525 |
+
+The raw mesh-refinement outputs are under `target/b10-evidence/al-mesh14-16/` and `target/b10-evidence/al-mesh18-check/`. Regenerate the dataset at 60/480 Ry, 16³ and 1e-10 Ry with `b10_al_dataset.py --precision-controls <mesh14-16> <mesh18-check>`. The loader matches control geometries, input decks, executable and pseudopotential hashes, verifies the XML and stdout, and recomputes convergence before reusing the six archived evaluations. The remaining 25 primary labels require new SCF calculations. The four splits and all geometry hashes are held fixed.
+
 ## Conservative baseline and uncertainty
 
 Fit a 16-member bootstrap ensemble of radial pair models. Use 18 Gaussian basis functions centered from 2.2 to 5.6 Å, width 0.22 Å, with a smooth 5.8 Å cutoff and a per-atom energy offset. Enumerate all periodic images within the cutoff. Derive force and tensile strain features by differentiating the same free-energy model. Independently check the analytic force and stress features using central differences.

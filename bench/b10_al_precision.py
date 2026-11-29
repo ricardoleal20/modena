@@ -6,7 +6,7 @@ from dataclasses import asdict
 import json
 from pathlib import Path
 
-from b10_al_dataset import cases, geometry_hash
+from b10_al_dataset import REFINED_LABEL, REFINED_VALIDATION, VALIDATION_SEEDS, cases, geometry_hash
 from b10_qe_reference import AL_PSEUDO_SHA256, SETTINGS, Settings, convergence, run_case, sha256
 
 
@@ -16,10 +16,9 @@ SWEEP = {
 }
 MESH_REFINEMENT = {
     "mesh_14": Settings(60, 480, 14, 1e-10),
-    "mesh_16": Settings(60, 480, 16, 1e-10),
+    "mesh_16": REFINED_LABEL,
 }
-MESH_CHECK = {"mesh_18": Settings(60, 480, 18, 1e-10)}
-VALIDATION_SEEDS = {308, 401, 404}
+MESH_CHECK = {"mesh_18": REFINED_VALIDATION}
 
 
 def write_json(directory, filename, value):

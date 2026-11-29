@@ -7,9 +7,18 @@ import hashlib
 import json
 from pathlib import Path
 import random
+from shutil import copy2
 
 from b10_qe_derivatives import CANDIDATE
-from b10_qe_reference import AL_PSEUDO_SHA256, ATOMS, SETTINGS, convergence, run_case, sha256
+from b10_qe_reference import (
+    AL_PSEUDO_SHA256, ATOMS, SETTINGS, Settings, convergence, input_deck, read_result,
+    run_case, sha256,
+)
+
+
+VALIDATION_SEEDS = {308, 401, 404}
+REFINED_LABEL = Settings(60, 480, 16, 1e-10)
+REFINED_VALIDATION = Settings(60, 480, 18, 1e-10)
 
 
 @dataclass(frozen=True)
@@ -62,16 +71,77 @@ def geometry_hash(geometry):
     return hashlib.sha256(payload).hexdigest()
 
 
-def launch(binary, pseudo, directory):
-    directory.mkdir()
+def load_controls(sources, geometries, binary_hash, pseudo):
+    label_source, validation_source = sources
+    identities = {identifier: geometry_hash(geometry) for identifier, geometry in geometries.items()}
+    proof_files = [source / "manifest.json" for source in sources]
+    for path in proof_files:
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        if (manifest["pw_x_sha256"] != binary_hash or manifest["pseudo_sha256"] != AL_PSEUDO_SHA256
+                or manifest["controls"] != identities):
+            raise ValueError(f"precision campaign inputs differ at {path}")
+    results_files = [source / "results.json" for source in sources]
+    label_results, validation_results = [json.loads(path.read_text(encoding="utf-8"))
+                                         for path in results_files]
+    validated = {}
+    for identifier, geometry in geometries.items():
+        entries = (
+            ("label", label_results[identifier]["high"], label_source, REFINED_LABEL, "mesh_16"),
+            ("validation", validation_results[identifier]["high"], validation_source,
+             REFINED_VALIDATION, "mesh_18"),
+        )
+        for role, row, source, expected, grid in entries:
+            artifact = source / identifier / grid
+            deck, stdout = artifact / "input.in", artifact / "output.log"
+            xml = artifact / "scratch" / "al.save" / "data-file-schema.xml"
+            expected_deck = input_deck(identifier, expected, pseudo.name, structure=geometry)
+            if ("failure" in row or row["settings"] != asdict(expected)
+                    or deck.read_text(encoding="utf-8") != expected_deck
+                    or sha256(deck) != row["input_sha256"] or sha256(xml) != row["xml_sha256"]
+                    or sha256(stdout) != row["stdout_sha256"]
+                    or "JOB DONE." not in stdout.read_text(encoding="utf-8")
+                    or any(row[key] != value for key, value in read_result(xml).items())):
+                raise ValueError(f"incompatible archived precision control at {artifact}")
+            validated[identifier, role] = (row, artifact)
+    report = convergence({identifier: {"high": validated[identifier, "validation"][0],
+                                       "label": validated[identifier, "label"][0]}
+                          for identifier in geometries})
+    if any(rows["label"]["outcome"] != "passed" for rows in report["comparisons"].values()):
+        raise ValueError("refined precision controls did not pass all convergence limits")
+    provenance = {role: {"manifest_sha256": sha256(manifest), "results_sha256": sha256(result)}
+                  for role, manifest, result in zip(("label", "validation"), proof_files, results_files,
+                                                    strict=True)}
+    return validated, provenance
+
+
+def copy_control(source, output, pseudo, row):
+    schema = Path("scratch/al.save/data-file-schema.xml")
+    (output / schema.parent).mkdir(parents=True)
+    for relative_file in (Path("input.in"), Path("output.log"), Path("stderr.log"), schema):
+        copy2(source / relative_file, output / relative_file)
+    (output / pseudo.name).symlink_to(pseudo)
+    (output / "result.json").write_text(json.dumps(row, indent=2, allow_nan=False), encoding="utf-8")
+
+
+def launch(binary, pseudo, directory, precision_controls=None, workers=2):
     queue = list(cases())
     geometries = {case.identifier: case.geometry() for case in queue}
-    jobs = [(case, "label", CANDIDATE) for case in queue]
-    jobs.extend((case, "validation", SETTINGS["high"]) for case in queue if case.seed in {308, 401, 404})
+    checks = [case.identifier for case in queue if case.seed in VALIDATION_SEEDS]
+    binary_hash = sha256(binary)
+    cached, precision_provenance = {}, None
+    main, validation = CANDIDATE, SETTINGS["high"]
+    if precision_controls:
+        cached, precision_provenance = load_controls(
+            precision_controls, {identifier: geometries[identifier] for identifier in checks},
+            binary_hash, pseudo,
+        )
+        main, validation = REFINED_LABEL, REFINED_VALIDATION
+    jobs = [(case, "label", main) for case in queue]
+    jobs.extend((case, "validation", validation) for case in queue if case.identifier in checks)
     manifest = {
-        "pw_x_sha256": sha256(binary), "pseudopotential_sha256": AL_PSEUDO_SHA256,
-        "main_settings": asdict(CANDIDATE), "validation_settings": asdict(SETTINGS["high"]),
-        "snapshot_count": len(queue), "checks": [case.identifier for case, role, _ in jobs if role == "validation"],
+        "pw_x_sha256": binary_hash, "pseudopotential_sha256": AL_PSEUDO_SHA256,
+        "main_settings": asdict(main), "validation_settings": asdict(validation),
+        "snapshot_count": len(queue), "checks": checks,
         "pinned_snapshots": [
             {
                 **asdict(case), "id": case.identifier, "cell_angstrom": geometries[case.identifier][0],
@@ -81,18 +151,27 @@ def launch(binary, pseudo, directory):
             for case in queue
         ],
     }
+    if precision_provenance is not None:
+        manifest["precision_control_sources"] = precision_provenance
+    directory.mkdir()
     (directory / "manifest.json").write_text(json.dumps(manifest, indent=2, allow_nan=False))
 
     def label(job):
         case, role, settings = job
-        _, _, result = run_case(binary, pseudo, directory, case.identifier, role, settings, 1200,
+        _, _, result = run_case(binary, pseudo, directory, case.identifier, role, settings, 2400,
                                 structure=geometries[case.identifier])
         print(f"{case.identifier}/{role}: {'failed' if 'failure' in result else 'finished'}", flush=True)
         return case.identifier, role, result
 
     records = {case.identifier: {} for case in queue}
-    with ThreadPoolExecutor(max_workers=2) as worker:
-        for id_, role, result in worker.map(label, jobs):
+    for (identifier, role), (row, artifact) in cached.items():
+        relative = Path(identifier) / role
+        result = {**row, "data_directory": str(relative)}
+        copy_control(artifact, directory / relative, pseudo, result)
+        records[identifier][role] = result
+    pending = [job for job in jobs if (job[0].identifier, job[1]) not in cached]
+    with ThreadPoolExecutor(max_workers=workers) as worker:
+        for id_, role, result in worker.map(label, pending):
             records[id_][role] = result
     (directory / "labels.json").write_text(json.dumps(records, indent=2, allow_nan=False))
     validation = convergence({
@@ -107,12 +186,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("pw_x", "pseudopotential", "output_directory"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--precision-controls", metavar=("LABEL_SWEEP", "VALIDATION_SWEEP"),
+                        type=Path, nargs=2)
+    parser.add_argument("--workers", type=int, default=2)
     args = parser.parse_args()
+    if args.workers < 1:
+        parser.error("--workers must be positive")
     binary = args.pw_x.resolve(strict=True)
     pseudo = args.pseudopotential.resolve(strict=True)
     if sha256(pseudo) != AL_PSEUDO_SHA256:
         raise ValueError("pseudopotential does not match the frozen SSSP aluminium file")
-    return launch(binary, pseudo, args.output_directory.resolve())
+    return launch(binary, pseudo, args.output_directory.resolve(), args.precision_controls, args.workers)
 
 
 if __name__ == "__main__":

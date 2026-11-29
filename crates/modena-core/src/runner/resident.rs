@@ -3,10 +3,12 @@
 use super::{
     endpoint_pressure, open_log, open_pressure_output, open_trajectory, ConservationApplicability,
     EnergyMonitor, InputConfig, IntegratorSpec, MissingTensor, MissingTensorReason,
-    ModelEvaluation, ModelSpec, ModenaError, Path, Result, RunSummary, Simulation,
+    ModelEvaluation, ModelSpec, ModenaError, Path, Result, RunSummary, Simulation, StructureSpec,
     TensorAvailability, ThermostatSpec,
 };
 use crate::gpu_comm::{GpuResidentNve, ResidentSnapshot, ResidentTransfers};
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 
 const ENERGY_BATCH: usize = 256;
 
@@ -27,15 +29,17 @@ pub fn run_resident(
 ) -> Result<(RunSummary, ResidentTransfers)> {
     let config = config.normalized()?;
     let (sigma, epsilon, cutoff) = resident_parameters(&config)?;
+    check_atom_count(&config.structure, base_dir)?;
     let mut host = Simulation::from_config_without_outputs(&config, base_dir)?;
     let mut gpu = GpuResidentNve::new(&host.system, sigma, epsilon, cutoff, host.dt)?
         .ok_or_else(|| ModenaError::Config("resident GPU adapter is unavailable".into()))?;
+    let initial = gpu.observe_energy()?;
     take_snapshot(&mut host, gpu.observe()?)?;
     let mut energies = host.energies();
     let mut monitor = EnergyMonitor::new(
-        energies.total,
+        initial.kinetic + initial.potential,
         host.system.n(),
-        energies.kinetic,
+        initial.kinetic,
         ConservationApplicability::Nve,
     )?;
     if let Some(thresholds) = host.energy_error_thresholds {
@@ -95,6 +99,36 @@ pub fn run_resident(
         metadata: host.metadata(),
     };
     Ok((summary, gpu.transfers()))
+}
+
+fn check_atom_count(structure: &StructureSpec, base_dir: &Path) -> Result<()> {
+    let count =
+        match structure {
+            StructureSpec::Fcc { replicas, .. } | StructureSpec::RandomAlloy { replicas, .. } => {
+                replicas
+                    .iter()
+                    .try_fold(4usize, |n, &axis| n.checked_mul(axis as usize))
+            }
+            StructureSpec::Xyz { file, .. } => {
+                let mut header = String::new();
+                BufReader::new(File::open(base_dir.join(file))?).read_line(&mut header)?;
+                Some(header.trim().parse().map_err(|e| {
+                    ModenaError::Input(format!("XYZ atom count not an integer: {e}"))
+                })?)
+            }
+            StructureSpec::RockSalt { .. } | StructureSpec::Water { .. } => {
+                return Err(ModenaError::Config(
+                    "resident GPU requires a single-species unconstrained structure".into(),
+                ));
+            }
+        };
+    if !count.is_some_and(|n| (1..=GpuResidentNve::MAX_ATOMS).contains(&n)) {
+        return Err(ModenaError::Config(format!(
+            "resident GPU requires 1 to {} atoms",
+            GpuResidentNve::MAX_ATOMS
+        )));
+    }
+    Ok(())
 }
 
 fn resident_parameters(config: &InputConfig) -> Result<(f64, f64, f64)> {

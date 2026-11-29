@@ -42,9 +42,10 @@ free atoms with one shifted-force Lennard-Jones species and equal masses.
 Use velocity Verlet and a cutoff shorter than half every edge. The device
 keeps positions, velocities and forces in f32. The host reads compact
 conservation records for every step and full state at requested output
-boundaries. Pressure output reports the scalar pair virial. The tensor
-endpoint identifies the unsupported component. The run prints host transfer
-counts and reports a configuration error for unsupported inputs.
+boundaries. The CLI and thermo CSV report scalar pair pressure and virial.
+Pressure JSONL identifies the unavailable tensor component and leaves the
+endpoint scalar and interval null. The run prints host transfer counts and
+reports a configuration error for unsupported inputs.
 
 ## Native LJ snapshot
 

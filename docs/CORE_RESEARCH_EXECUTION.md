@@ -18,7 +18,7 @@ experimental outcomes, with measurements and reasons retained.
 | B07 | Integrated in [#64](https://github.com/ricardoleal20/modena/pull/64); scientific acceptance Failed, pressure Diagnostic | [Measured domains and remaining gates](scientific-hardening/B07-RESULTS.md). The constrained cost regressions and deferred v3 malformed history case remain recorded. |
 | B08 | Engineering and rigid-gas gate verified on `ricardo/b08-molecular-npt` | [Measured gas, snapshot and liquid pilot results](scientific-hardening/B08-NPT-PROTOCOL.md). Multi-seed liquid density and RDF and both timesteps remain pending. |
 | B10 | Active on `ricardo/b10-fcc-al-reference` | Quantum ESPRESSO 7.6 produced energy, forces and stress for FCC Al. A pinned 12-case convergence campaign is running. Dataset and model calibration follow the DFT gates. |
-| B11 | Existing offload exercised on Apple M3 Pro Metal | Seven lower-level GPU tests executed on the existing backend. Resident GPU step, transfer traces, f32 convergence and full-step timings remain pending. |
+| B11 | Resident Lennard-Jones NVE verified on Apple M3 Pro Metal | Twelve device tests and the CLI timestep refinement passed. The in-process resident loop took 0.645 ms/step at 2,048 atoms versus 3.331 on one CPU thread and 1.579 on host GPU CSR. The CPU was faster at 256 atoms. See [the B11 evidence](superpowers/specs/2026-11-29-b11-resident-gpu-design.md). |
 | B12 | pending | Persistent local MPI state, typed IDs, migration/halos; actual 2/4-rank trajectories and scaling. |
 
 Source of truth: docs/research/2026-11-05-core-improvements/phase3_analysis/ACCEPTANCE-BACKLOG.md.

@@ -16,6 +16,14 @@ The first 32-atom test ran 32 steps on Metal with zero state readback and zero a
 
 The full-rate history maps 12 bytes per completed step. The 72-atom test compared 261 compact records and explicit observations at each step. The maximum normalized relative error over the three recorded scalars was 9.58e-8 against the registered tolerance of 2e-6. The final states matched bit for bit. The 256-atom CLI exercise checks a fixed duration of 1.2 reduced time units at both 0.004 and 0.002. The maximum absolute energy change divided by initial kinetic energy must stay below 0.005 at each timestep, and the finer step's value must stay below 70% of the coarser value.
 
-On Metal, the CLI returned normalized maximum energy changes of 0.00043204 and 0.00011574 at the two timesteps. Both values passed and their ratio was 0.268. The records contained 301 and 601 samples. The runs each uploaded 6,272 bytes and mapped full state at nine observation points. The total mapped lengths were 104,976 and 108,576 bytes including both full snapshots and compact energies. Unsupported electrostatics failed before the test output file was opened.
+On Metal, the CLI returned normalized maximum energy changes of 0.00043370 and 0.00011741 at the two timesteps. Both values passed and their ratio was 0.271. The records contained 301 and 601 samples, including the initial sample from the same compact reduction. The runs each uploaded 6,272 bytes and mapped full state at nine observation points. The total mapped lengths were 104,988 and 108,588 bytes including both full snapshots and compact energies. Oversized FCC and XYZ inputs and an initial f32 energy overflow failed before any output was opened. The separate unsupported electrostatics check also preserved the output file.
 
 The release ladder records 200 steps, one warmup and five timed repeats for each CPU, host all-pairs GPU, host CSR GPU and resident run at 256, 864 and 2,048 atoms. Use one host Rayon thread. Record all timings, including cases where resident all-pairs loses to the CPU or the CSR path.
+
+| Atoms | CPU f64 | Host GPU all-pairs | Host GPU CSR | Resident GPU |
+| --- | ---: | ---: | ---: | ---: |
+| 256 | 0.3024 | 0.4215 | 0.3944 | 0.4579 |
+| 864 | 1.1737 | 0.8208 | 0.6670 | 0.4609 |
+| 2,048 | 3.3305 | 1.6190 | 1.5791 | 0.6454 |
+
+Values are milliseconds per step, using the median of five wall-time means at `2b716bbe` on a 14-core Apple M3 Pro GPU with Metal. Both local validation campaigns were active during measurement. The ladder excludes device setup and the initial force. It includes full-rate conservation records and the resident path's final fenced full-state observation. File output is outside this timing protocol. At 2,048 atoms the resident run was 5.16× faster than the single-thread CPU and 2.45× faster than host GPU CSR. The CPU remained faster at 256 atoms. Raw repeats and transfer counts are retained in `target/b11-evidence/ladder-2b716bbe/`.

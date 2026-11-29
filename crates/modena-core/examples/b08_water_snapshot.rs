@@ -78,6 +78,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         7,
         1.0 / units.sigma,
     )?;
+    initial.set_constraint_count(3 * WATERS)?;
     // Break exact lattice symmetries with a reproducible rigid displacement.
     for water in &waters {
         let site = (water.first / 3) as f64;

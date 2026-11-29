@@ -228,34 +228,28 @@ fn persistent_halo_matches_serial_and_rebuilds_when_needed() {
     if rank == 0 {
         owned.gids.pop();
     }
-    assert!(
-        workspace
-            .evaluate(&world, &decomp, &potential, &owned)
-            .is_err()
-    );
+    assert!(workspace
+        .evaluate(&world, &decomp, &potential, &owned)
+        .is_err());
     assert_eq!(refresh(&mut workspace, &system, &ids).neighbor_rebuilds, 0);
 
     let mut mismatched_workspace =
         MpiPairWorkspace::new(&decomp, if rank == 0 { 0.0 } else { SKIN }).unwrap();
     let owned = owned_view(&system, &ids, &indices);
-    assert!(
-        mismatched_workspace
-            .evaluate(&world, &decomp, &potential, &owned)
-            .is_err()
-    );
+    assert!(mismatched_workspace
+        .evaluate(&world, &decomp, &potential, &owned)
+        .is_err());
 
     let mut duplicate_ids = ids;
     duplicate_ids[1] = ids[0];
-    assert!(
-        workspace
-            .evaluate(
-                &world,
-                &decomp,
-                &potential,
-                &owned_view(&system, &duplicate_ids, &indices)
-            )
-            .is_err()
-    );
+    assert!(workspace
+        .evaluate(
+            &world,
+            &decomp,
+            &potential,
+            &owned_view(&system, &duplicate_ids, &indices)
+        )
+        .is_err());
     assert_eq!(
         refresh(&mut workspace, &system, &ids).neighbor_rebuilds,
         touches_face_pair

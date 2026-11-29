@@ -1,4 +1,4 @@
-use super::{OwnedAtoms, accumulate_local_pairs, neighbor_ranks};
+use super::{accumulate_local_pairs, neighbor_ranks, OwnedAtoms};
 use crate::decomp::{DomainDecomposition, RankGrid};
 use crate::error::{ModenaError, Result};
 use crate::neighbor::NeighborList;

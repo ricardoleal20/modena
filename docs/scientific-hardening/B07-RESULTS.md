@@ -65,11 +65,17 @@ Each outcome applies to the listed estimator and fixture on measurement revision
 The 24 external failures comprise two distinct groups:
 
 - **Nine charged-pair conservative-tensor comparisons** fail at direct cutoffs 8/10/12. Their U/F companions pass. A post-observation source/raw comparison supports a background-convention explanation limited to these nine rows: MODENA includes `U_bg I`, where `U_bg = -pi*Q^2/(2*kappa^2*V)`, while the pinned native global-virial loop lacks that explicit diagonal term. For Q = -.4, kappa = .8 and V = 12^3, the term is -0.00022725641302009494; retained differences agree to residual <= 1.01e-8. This is no preregistered harmonization or corrected pass. The original gates remain Failed. See the [pinned native source](https://github.com/lammps/lammps/blob/9c5ab448c78a14fd534619622162ba418d6a1fb1/src/KSPACE/ewald.cpp#L452-L470).
-- **Fifteen neutral interacting-water energy comparisons** fail. Scaled errors 2.045680175280889e-6 at cutoff 8 and 2.0456911230142135e-6 at 10/12 exceed 2e-6. Native finest U is -0.09897314054281026; MODENA U is -0.09897089238321222, a retained difference of 2.2481595980394786e-6. Their F/S companions pass. This discrepancy is unresolved and is not explained by the charged-background observation.
+- **Fifteen neutral interacting-water energy comparisons** fail the frozen limit. Scaled errors 2.045680175280889e-6 at cutoff 8 and 2.0456911230142135e-6 at 10/12 exceed 2e-6. Native finest U is -0.09897314054281026 and MODENA U is -0.09897089238321222. Their F/S companions pass. The real-space approximation replay below accounts for the archived energy offset.
 
 Failed matching prerequisites block interacting Ewald/SPME dynamics. Both native rigid/nvt free-gas preflights completed but retain 23 Inconclusive rows each because precision/ESS requirements are missing; interacting NVT is blocked. Exactly 12 of 24 registered native jobs ran, with no replacements. Every blocked case has an explicit prerequisite link and supplies no physical acceptance.
 
 The independent mesh regression retains the historical outside-excluded 32^3 error 2.4207810466960128e-4 and translation change 4.8298199772208068e-4 against 2e-4. The final four-fixture 8/16/32 physical ladder was executed once. All 12 libtests pass the engineering harness, while outside-excluded and aggregate scientific accuracy remain Failed.
+
+### Neutral-water real-space replay
+
+`bench/b07_water_energy_delta.py` uses the archived coordinates and pair settings to compute the change caused by the pinned LAMMPS real-space erfc polynomial, relative to `math.erfc`. It also checks the archived linear O–O Lennard-Jones table. Native uses the polynomial path because the deck disables the Coulomb table. [Pinned LAMMPS Coulomb implementation](https://github.com/lammps/lammps/blob/9c5ab448c78a14fd534619622162ba418d6a1fb1/src/KSPACE/pair_coul_long.cpp) · [Pinned constants](https://github.com/lammps/lammps/blob/9c5ab448c78a14fd534619622162ba418d6a1fb1/src/ewald_const.h)
+
+The polynomial predicts a native-minus-MODENA energy change of −2.248123235e-6 in reduced units. The maximum absolute unexplained difference was 3.64e-11 across all fifteen comparisons. The O–O table gave zero change because the nearest O–O distance was 2.880, above its 2.5 cutoff. The five initial states use one geometry with different velocities. This is a post-observation diagnosis from the archive. The preregistered energy gates retain their original Failed classification, while interacting dynamics and pressure accuracy still require prospective reference validation.
 
 ## Gas inference and continuation
 

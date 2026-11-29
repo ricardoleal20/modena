@@ -1,5 +1,5 @@
 //! Launch this test binary with `mpiexec -n 2` and `mpiexec -n 4`.
-//! One test keeps all ranks in the same sequence of MPI calls.
+//! The collective test keeps all ranks in the same sequence of MPI calls.
 
 #![cfg(feature = "mpi")]
 
@@ -77,6 +77,33 @@ fn assert_serial_match(
             );
         }
     }
+}
+
+#[test]
+fn rejects_halo_radius_with_nonneighbor_rounding_at_cutoff() {
+    let cell = SimBox::from_array([1.769, 1.0, 1.0]);
+    let grid = RankGrid { nr: [14, 1, 1] };
+    let cutoff = cell.size.0[0] / grid.nr[0] as f64;
+    let decomp = DomainDecomposition::new(cell, cutoff, grid).unwrap();
+
+    // The final primary-image cell is rank 13. Rounding can put an atom
+    // just inside cutoff from rank 0 in rank 12 instead.
+    let first = Vec3::zero();
+    let second = Vec3::new(1.642642857142857, 0.0, 0.0);
+    assert_eq!((decomp.owner_of(first), decomp.owner_of(second)), (0, 12));
+    assert!(cell.min_image(first - second).norm2() < cutoff * cutoff);
+    assert!(MpiPairWorkspace::new(&decomp, 0.0).is_err());
+
+    let smaller = DomainDecomposition::new(cell, cutoff - 1e-10, grid).unwrap();
+    assert!(MpiPairWorkspace::new(&smaller, 0.0).is_ok());
+
+    let full_axis = DomainDecomposition::new(
+        SimBox::from_array([3.0, 1.0, 1.0]),
+        1.0,
+        RankGrid { nr: [3, 1, 1] },
+    )
+    .unwrap();
+    assert!(MpiPairWorkspace::new(&full_axis, 0.0).is_ok());
 }
 
 #[test]

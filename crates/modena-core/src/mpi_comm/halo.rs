@@ -10,6 +10,8 @@ use mpi::point_to_point::{send_receive, send_receive_into};
 use mpi::traits::*;
 use std::collections::HashSet;
 
+const BOUNDARY_MARGIN: f64 = 8.0 * f64::EPSILON;
+
 /// A rank's pair forces, global scalars, and rank-local communication counters.
 pub struct MpiPairEvaluation {
     /// Three force components per owned atom, in input order.
@@ -51,6 +53,7 @@ pub struct MpiPairWorkspace {
 impl MpiPairWorkspace {
     /// Build a workspace with a finite nonnegative skin. Every subdomain edge
     /// must fit the decomposition cutoff plus skin for a one-shell halo.
+    /// Axes with four or more ranks also need room for boundary roundoff.
     pub fn new(decomp: &DomainDecomposition, skin: f64) -> Result<Self> {
         let grid = decomp.grid();
         let box_size = decomp.box_size();
@@ -71,9 +74,18 @@ impl MpiPairWorkspace {
         }
         for (axis, (&length, &splits)) in box_size.size.0.iter().zip(&grid.nr).enumerate() {
             let edge = length / splits as f64;
-            if !edge.is_finite() || edge < radius {
+            // Ownership and minimum-image distance round independently at
+            // cell boundaries. Leave room so pairs across skipped cells stay
+            // out of range. With up to three cells, every cell on this axis
+            // is already in the periodic one-shell stencil.
+            let usable_edge = if splits > 3 {
+                edge - BOUNDARY_MARGIN * length
+            } else {
+                edge
+            };
+            if !edge.is_finite() || usable_edge < radius {
                 return Err(ModenaError::Config(format!(
-                    "MPI subdomain edge {axis} ({edge}) must fit cutoff plus skin ({radius})"
+                    "MPI usable subdomain edge {axis} ({usable_edge}) must fit cutoff plus skin ({radius})"
                 )));
             }
         }
@@ -362,7 +374,7 @@ impl PeriodicSubdomain {
                 0.0
             };
             // Round conservatively near a domain boundary or the halo radius.
-            let conservative = (distance - 8.0 * f64::EPSILON * length).max(0.0);
+            let conservative = (distance - BOUNDARY_MARGIN * length).max(0.0);
             distance2 += conservative * conservative;
         }
         distance2

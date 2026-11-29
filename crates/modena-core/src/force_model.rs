@@ -57,6 +57,10 @@ pub trait ForceModel: Send + Sync {
     fn neighbor_cutoff(&self) -> Option<f64> {
         None
     }
+    /// Check box-dependent inputs and resource budgets before a force trial.
+    fn preflight_box_trial(&self, _system: &System) -> Result<()> {
+        Ok(())
+    }
     /// Compute forces, potential energy, and virial. The implementation reads
     /// `system.positions` and **accumulates** into `system.forces` and `virial`
     /// (it does *not* zero them). The caller — the integrator or driver —

@@ -1,0 +1,46 @@
+# Short rigid-water exercise for the molecular MC controller. Pressure is diagnostic.
+units = "real"
+
+[structure]
+type = "water"
+n_waters = 8
+density = 0.3
+seed = 42
+
+[model]
+type = "lennard_jones"
+cutoff = 4.0
+[[model.types]]
+sigma = 3.166
+epsilon = 0.1554
+[[model.types]]
+sigma = 3.166
+epsilon = 0.0
+
+[electrostatics]
+method = "ewald"
+kappa = 0.65
+real_cutoff = 4.0
+kspace_cutoff = 6.0
+
+[integrator]
+type = "langevin_baoab"
+dt = 0.0001
+gamma = 2.0
+target_temperature = 100.0
+seed = 99
+
+[barostat]
+type = "molecular_monte_carlo"
+target_pressure = 1.0
+target_temperature = 100.0
+interval = 2
+max_log_volume = 0.04
+seed = 17
+
+[run]
+steps = 20
+initial_temperature = 100.0
+log_every = 1
+seed = 21
+log_file = "results/water_npt.csv"

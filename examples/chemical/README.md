@@ -11,15 +11,20 @@ cargo build -p modena-cli
 ./target/debug/modena run -i examples/chemical/ionic_spme.toml
 ./target/debug/modena run -i examples/chemical/mc_npt.toml
 ./target/debug/modena run -i examples/chemical/water_nvt.toml
+./target/debug/modena run -i examples/chemical/water_npt.toml
 ```
 
 Continuation requires the molecular run first. Files resolve relative to the
 configuration file; outputs go to `examples/chemical/results/`. These short
-examples demonstrate accepted workflows and are not equilibrium production
-studies or validated material parameter sets. Water is fixed-volume and its
-pressure is diagnostic. MC NPT requires unconstrained isotropic geometry and
-matching positive canonical controller/barostat temperatures. Berendsen is
-available for equilibration only.
+examples exercise the input and integration paths. Water pressure is diagnostic
+in both examples. Atomic `monte_carlo` requires unconstrained isotropic geometry.
+For native rigid water, `molecular_monte_carlo` requires an orthorhombic box with
+every edge above twice the model cutoff and constrained Langevin BAOAB. Both
+MC controllers require matching positive bath and barostat temperatures.
+The typed Python API uses `MolecularMonteCarlo` for the same water controller.
+See the [B08 evidence](../../docs/scientific-hardening/B08-NPT-PROTOCOL.md) for
+the scope of the volume and liquid-water comparisons. Berendsen is available
+for equilibration only.
 
 Real inputs use Angstrom, ps, amu, elementary charge, kcal/mol, K and atm.
 Reduced coordinates use r*=r/sigma, U*=U/epsilon; charge conversion is

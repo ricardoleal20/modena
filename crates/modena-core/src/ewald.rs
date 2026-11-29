@@ -41,6 +41,10 @@ use crate::vec3::Vec3;
 const SQRT_PI: f64 = 1.772453850905516;
 /// 2/√π — the derivative prefactor of erfc: `d/dr erfc(κr) = −(2κ/√π) e^{−κ²r²}`.
 const TWO_OVER_SQRT_PI: f64 = 2.0 / SQRT_PI;
+// Budget the full rectangular index scan and the worst-case half-space
+// atom-mode phase work independently, before generating any k-vectors.
+const BOX_TRIAL_EWALD_CANDIDATES: usize = 2_000_000;
+const BOX_TRIAL_EWALD_PHASES: usize = 50_000_000;
 
 /// Ewald electrostatics: real-space screened sum + reciprocal k-space sum +
 /// self/background correction.
@@ -333,6 +337,33 @@ pub(crate) fn exclusion_correction(
 }
 
 impl ForceModel for EwaldForceModel {
+    fn preflight_box_trial(&self, system: &System) -> Result<()> {
+        let candidates = reciprocal_index_extents(&system.box_size, self.kspace_cutoff)
+            .into_iter()
+            .try_fold(1_usize, |count, extent| {
+                if !(0.0..=f64::from(i32::MAX)).contains(&extent) {
+                    return None;
+                }
+                count.checked_mul(2 * (extent as usize) + 1)
+            })
+            .filter(|&count| count <= BOX_TRIAL_EWALD_CANDIDATES)
+            .ok_or_else(|| {
+                ModenaError::Physics(format!(
+                "box exceeds the Ewald reciprocal candidate budget ({BOX_TRIAL_EWALD_CANDIDATES})"
+            ))
+            })?;
+        let maximum_modes = (candidates - 1) / 2;
+        if maximum_modes
+            .checked_mul(system.n())
+            .is_none_or(|phases| phases > BOX_TRIAL_EWALD_PHASES)
+        {
+            return Err(ModenaError::Physics(format!(
+                "box exceeds the Ewald reciprocal phase budget ({BOX_TRIAL_EWALD_PHASES})"
+            )));
+        }
+        Ok(())
+    }
+
     fn conserves_total_momentum(&self, _system: &System) -> bool {
         true
     }
@@ -511,6 +542,13 @@ struct KVec {
     k2: f64,
 }
 
+fn reciprocal_index_extents(box_size: &crate::system::SimBox, kcut: f64) -> [f64; 3] {
+    let two_pi = 2.0 * std::f64::consts::PI;
+    box_size
+        .basis()
+        .map(|axis| (axis.norm() * kcut / two_pi).ceil())
+}
+
 /// Generate the **half-space** nonzero k-vectors with `|k| < kcut` (one member
 /// of each ±k pair: the first nonzero integer coordinate is positive). For a
 /// cell with basis `[a, b, c]` and inverse rows `[r0, r1, r2]`,
@@ -524,14 +562,9 @@ struct KVec {
 /// space and doubling both energy and force contributions preserves
 /// `dU/dr = −F` and halves the trig calls. Callers must multiply by 2.
 fn generate_kvecs(box_size: &crate::system::SimBox, kcut: f64) -> Vec<KVec> {
-    let basis = box_size.basis();
     let inv = box_size.inv_basis_rows();
     let two_pi = 2.0 * std::f64::consts::PI;
-    let n_max: [i32; 3] = [
-        ((basis[0].norm() * kcut / two_pi).ceil() as i32).max(0),
-        ((basis[1].norm() * kcut / two_pi).ceil() as i32).max(0),
-        ((basis[2].norm() * kcut / two_pi).ceil() as i32).max(0),
-    ];
+    let n_max = reciprocal_index_extents(box_size, kcut).map(|extent| (extent as i32).max(0));
     let half =
         |n0: i32, n1: i32, n2: i32| n0 > 0 || (n0 == 0 && n1 > 0) || (n0 == 0 && n1 == 0 && n2 > 0);
     let kcut2 = kcut * kcut;

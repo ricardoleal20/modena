@@ -162,7 +162,10 @@ pub(crate) fn validate(c: &InputConfig) -> Result<()> {
     if let Some(ThermostatSpec::VelocityRescaling { seed, .. }) = &mut numeric_view.thermostat {
         *seed = 0;
     }
-    if let Some(BarostatSpec::MonteCarlo { seed, .. }) = &mut numeric_view.barostat {
+    if let Some(
+        BarostatSpec::MonteCarlo { seed, .. } | BarostatSpec::MolecularMonteCarlo { seed, .. },
+    ) = &mut numeric_view.barostat
+    {
         *seed = 0;
     }
     let value = toml::Value::try_from(&numeric_view).map_err(|e| error(e.to_string()))?;
@@ -335,9 +338,20 @@ pub(crate) fn validate(c: &InputConfig) -> Result<()> {
         }
     }
     if let Some(b) = &c.barostat {
-        if c.constraints.as_ref().is_some_and(|x| !x.bonds.is_empty())
-            || matches!(c.structure, StructureSpec::Water { .. })
-        {
+        let molecular = matches!(b, BarostatSpec::MolecularMonteCarlo { .. });
+        let loose_bonds = c.constraints.as_ref().is_some_and(|x| !x.bonds.is_empty());
+        let rigid_water = matches!(c.structure, StructureSpec::Water { .. });
+        if molecular {
+            if !rigid_water
+                || loose_bonds
+                || c.topology.is_some()
+                || matches!(c.model, ModelSpec::AseEmt(_))
+            {
+                return Err(error(
+                    "molecular MC requires native rigid water without explicit topology or loose bonds",
+                ));
+            }
+        } else if loose_bonds || rigid_water {
             return Err(error("constrained box rescaling is unsupported: constraint impulse stress is not validated"));
         }
         match b {
@@ -364,6 +378,13 @@ pub(crate) fn validate(c: &InputConfig) -> Result<()> {
                 max_log_volume,
                 interval,
                 ..
+            }
+            | BarostatSpec::MolecularMonteCarlo {
+                target_pressure,
+                target_temperature,
+                max_log_volume,
+                interval,
+                ..
             } => {
                 positive("MC target_pressure", *target_pressure)?;
                 positive("MC target_temperature", *target_temperature)?;
@@ -379,8 +400,8 @@ pub(crate) fn validate(c: &InputConfig) -> Result<()> {
                     } if *gamma > 0.0 => Some(*target_temperature),
                     IntegratorSpec::NoseHooverChain {
                         target_temperature, ..
-                    } => Some(*target_temperature),
-                    IntegratorSpec::VelocityVerlet { .. } => match &c.thermostat {
+                    } if !molecular => Some(*target_temperature),
+                    IntegratorSpec::VelocityVerlet { .. } if !molecular => match &c.thermostat {
                         Some(ThermostatSpec::VelocityRescaling {
                             target_temperature, ..
                         }) => Some(*target_temperature),
@@ -388,11 +409,16 @@ pub(crate) fn validate(c: &InputConfig) -> Result<()> {
                     },
                     _ => None,
                 };
-                if canonical.is_none_or(|t| {
-                    t <= 0.0
-                        || (t - target_temperature).abs()
-                            > 1e-12 * t.abs().max(target_temperature.abs())
-                }) {
+                if molecular && canonical != Some(*target_temperature) {
+                    return Err(error("molecular MC requires Langevin BAOAB with positive gamma and the same strictly positive target_temperature"));
+                }
+                if !molecular
+                    && canonical.is_none_or(|t| {
+                        t <= 0.0
+                            || (t - target_temperature).abs()
+                                > 1e-12 * t.abs().max(target_temperature.abs())
+                    })
+                {
                     return Err(error("MC NPT requires a canonical thermostat/integrator at the same strictly positive target_temperature"));
                 }
             }

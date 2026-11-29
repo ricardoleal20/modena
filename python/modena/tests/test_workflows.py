@@ -22,6 +22,25 @@ class WorkflowTests(unittest.TestCase):
    self.assertTrue(hasattr(c,name),name)
   cfg=c.Config(c.Fcc(2.4,[1,1,1]),c.LennardJones(2.5,1.0,1.0),c.NoseHooverChain(0.001,1.0),units="reduced",barostat=c.MonteCarlo(0.1,1.0),run=c.Run(steps=3,restart_mode="continue"))
   self.assertIn("OK",check(cfg,BINARY))
+ def test_molecular_mc_is_available_to_typed_water_runs(self):
+  from modena import MolecularMonteCarlo
+
+  water = c.Config(
+      c.Water(8, density=0.3),
+      c.LennardJones(4.0, types=[{"sigma": 3.166, "epsilon": 0.1554},
+                                  {"sigma": 3.166, "epsilon": 0.0}]),
+      c.Langevin(0.0001, 2.0, 100.0),
+      units="real",
+      electrostatics=c.Ewald(0.4, 4.0, 2.0, method="spme"),
+      barostat=MolecularMonteCarlo(1.0, 100.0, interval=2, seed=17),
+      run=c.Run(steps=4, initial_temperature=100.0, log_every=1),
+  )
+  self.assertEqual(tomllib.loads(water.to_toml())["barostat"], {
+      "type": "molecular_monte_carlo", "target_pressure": 1.0, "target_temperature": 100.0,
+      "max_log_volume": 0.05, "interval": 2, "seed": 17,
+  })
+  self.assertIn("OK", check(water, BINARY))
+  self.assertEqual([row["step"] for row in run(water, BINARY).steps_rows], [0, 1, 2, 3, 4])
  def test_relative_source_paths_and_numeric_rows(self):
   with tempfile.TemporaryDirectory(dir=Path.cwd()) as td:
    source=Path(td)/'a"b.xyz';source.write_text('2\nProperties=species:S:1:pos:R:3:type:I:1:mass:R:1:charge:R:1\nA 1 1 1 0 1 0\nB 3 1 1 1 2 0\n')

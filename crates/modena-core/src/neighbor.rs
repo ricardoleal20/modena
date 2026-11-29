@@ -14,8 +14,9 @@
 //! through `SimBox::min_image` (the triclinic seam).
 
 use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
 
-use crate::system::System;
+use crate::system::{SimBox, System};
 use crate::vec3::Vec3;
 
 mod triclinic;
@@ -87,6 +88,7 @@ impl From<triclinic::BuildReport> for NeighborBuildDiagnostics {
     }
 }
 
+#[derive(Clone)]
 pub struct NeighborList {
     cutoff: f64,
     skin: f64,
@@ -103,6 +105,9 @@ pub struct NeighborList {
     /// box change therefore forces a rebuild.
     ref_box: Option<crate::system::SimBox>,
     built: bool,
+    // A trial evaluates one prebuilt snapshot. Let zero-skin models reuse
+    // that exact snapshot during the evaluation.
+    staged_snapshot: bool,
     /// Number of grid rebuilds performed (for tests + diagnostics).
     rebuild_count: usize,
     /// Indexed independently weighted special pairs; 0/0 pairs are omitted.
@@ -116,6 +121,18 @@ pub struct NeighborList {
     cell_size: [f64; 3],
     head: Vec<i32>, // first atom index in cell, -1 if empty
     next: Vec<i32>, // linked list of atoms within a cell
+}
+
+/// Reconstruction input for the exact list order used in a molecular restart.
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct NeighborAnchor {
+    positions: Vec<f64>,
+    edges: [f64; 3],
+    cutoff: f64,
+    skin: f64,
+    scales: Vec<(usize, usize, f64, f64)>,
+    pub(crate) rebuild_count: usize,
 }
 
 /// Independently weighted nonbonded pair. Missing pairs use (1, 1).
@@ -245,9 +262,16 @@ impl NeighborList {
                 "neighbor cutoff must be finite positive and skin finite nonnegative".into(),
             ));
         }
+        Ok(Self::empty_with_policy(
+            cutoff,
+            skin,
+            PairScaleSet::new(scales)?,
+        ))
+    }
+
+    fn empty_with_policy(cutoff: f64, skin: f64, exclusions: PairScaleSet) -> Self {
         let list_cutoff = cutoff + skin;
-        let excl = PairScaleSet::new(scales)?;
-        Ok(Self {
+        Self {
             cutoff,
             skin,
             list_cutoff,
@@ -256,8 +280,9 @@ impl NeighborList {
             ref_positions: Vec::new(),
             ref_box: None,
             built: false,
+            staged_snapshot: false,
             rebuild_count: 0,
-            exclusions: excl,
+            exclusions,
             #[cfg(feature = "neighbor-diagnostics")]
             triclinic_strategy: TriclinicBuildStrategy::Auto,
             #[cfg(feature = "neighbor-diagnostics")]
@@ -266,7 +291,7 @@ impl NeighborList {
             cell_size: [cutoff; 3],
             head: Vec::new(),
             next: Vec::new(),
-        })
+        }
     }
 
     /// Phase-1-compatible constructor: no skin (rebuild every call).
@@ -351,9 +376,9 @@ impl NeighborList {
             return;
         }
         if self.built
-            && self.skin > 0.0
+            && (self.skin > 0.0 || self.staged_snapshot)
             && self.state_is_current(system)
-            && !self.displacement_exceeds(system)
+            && self.can_reuse_at(system)
         {
             return;
         }
@@ -375,9 +400,92 @@ impl NeighborList {
         self.rebuild(system);
     }
 
+    fn empty_matching_policy(&self) -> Self {
+        let list = Self::empty_with_policy(self.cutoff, self.skin, self.exclusions.clone());
+        #[cfg(feature = "neighbor-diagnostics")]
+        let list = Self {
+            triclinic_strategy: self.triclinic_strategy,
+            ..list
+        };
+        list
+    }
+
+    /// Rebuild an independent list from the same policy and evaluate one
+    /// candidate snapshot. The old pair buffer and grid are never copied.
+    pub(crate) fn evaluate_staged<T>(
+        &self,
+        system: &mut System,
+        evaluate: impl FnOnce(&mut System, &mut Self) -> crate::Result<T>,
+    ) -> crate::Result<(T, Self)> {
+        let mut trial = self.empty_matching_policy();
+        trial.rebuild_count = self.rebuild_count;
+        trial.force_rebuild(system);
+        trial.staged_snapshot = true;
+        let result = evaluate(system, &mut trial)?;
+        trial.staged_snapshot = false;
+        Ok((result, trial))
+    }
+
+    pub(crate) fn checkpoint_anchor(&self, system: &System) -> crate::Result<NeighborAnchor> {
+        if !self.built || !self.state_is_current(system) || !self.can_reuse_at(system) {
+            return Err(neighbor_anchor_error("no reusable neighbor list"));
+        }
+        Ok(NeighborAnchor {
+            positions: self.ref_positions.clone(),
+            edges: system.box_size.size.0,
+            cutoff: self.cutoff,
+            skin: self.skin,
+            scales: self.scale_policy().collect(),
+            rebuild_count: self.rebuild_count,
+        })
+    }
+
+    pub(crate) fn restore_anchor(
+        &self,
+        system: &System,
+        anchor: NeighborAnchor,
+        validate: impl FnOnce(&System) -> crate::Result<()>,
+    ) -> crate::Result<Self> {
+        if system.box_size != SimBox::from_array(anchor.edges)
+            || anchor.positions.len() != system.positions_raw().len()
+            || anchor.positions.iter().any(|x| !x.is_finite())
+            || anchor.cutoff != self.cutoff
+            || anchor.skin != self.skin
+            || !self.scale_policy().eq(anchor.scales)
+            || anchor.rebuild_count == 0
+        {
+            return Err(neighbor_anchor_error("geometry or neighbor policy differs"));
+        }
+        let mut restored = self.empty_matching_policy();
+        restored.ref_positions = anchor.positions;
+        if !restored.can_reuse_at(system) {
+            return Err(neighbor_anchor_error("positions exceed neighbor skin"));
+        }
+        let mut reference = system.clone();
+        reference.positions = std::mem::take(&mut restored.ref_positions);
+        validate(&reference)?;
+        restored.force_rebuild(&reference);
+        restored.rebuild_count = anchor.rebuild_count;
+        Ok(restored)
+    }
+
+    fn scale_policy(&self) -> impl Iterator<Item = (usize, usize, f64, f64)> + '_ {
+        self.pair_scales()
+            .iter()
+            .map(|p| (p.i, p.j, p.lj, p.coulomb))
+    }
+
     /// Total grid rebuilds performed since construction (tests + diagnostics).
     pub fn rebuild_count(&self) -> usize {
         self.rebuild_count
+    }
+
+    fn can_reuse_at(&self, system: &System) -> bool {
+        if self.skin > 0. {
+            !self.displacement_exceeds(system)
+        } else {
+            self.ref_positions == system.positions_raw()
+        }
     }
 
     fn displacement_exceeds(&self, system: &System) -> bool {
@@ -430,7 +538,7 @@ impl NeighborList {
     ) -> crate::Result<()> {
         let n = system.n();
         let box_size = system.box_size;
-        self.rebuild_count += 1;
+        self.rebuild_count = self.rebuild_count.saturating_add(1);
         #[cfg(feature = "neighbor-diagnostics")]
         {
             self.triclinic_diagnostics = None;
@@ -461,29 +569,19 @@ impl NeighborList {
         // contiguous j>i double loop visits the same candidate set
         // (∏min(d,3)·N/… ≈ N²/2 here) with dense sequential access and no
         // per-cell indirection. Same pair set, same min-image predicate.
+        // Scale the dense grid budget with atom count to bound empty cells
+        // in dilute expansions. The absolute ceiling also keeps each axis
+        // safe for signed periodic offset arithmetic.
+        let cell_budget = n.saturating_mul(32).clamp(4096, i32::MAX as usize / 2);
+        let grid_cells = dims
+            .into_iter()
+            .try_fold(1usize, usize::checked_mul)
+            .filter(|&cells| {
+                cells <= cell_budget && !box_size.is_triclinic() && dims.iter().any(|&d| d > 3)
+            });
         let mut pairs = std::mem::take(&mut self.pairs);
         pairs.clear();
-        if box_size.is_triclinic() || dims.iter().all(|&d| d <= 3) {
-            #[cfg(feature = "neighbor-diagnostics")]
-            let strategy = self.triclinic_strategy;
-            #[cfg(not(feature = "neighbor-diagnostics"))]
-            let strategy = TriclinicBuildStrategy::Auto;
-            let report = build_triclinic::<BOUNDED>(
-                system,
-                self.list_cutoff2,
-                &self.exclusions,
-                max_pairs,
-                strategy,
-                &mut pairs,
-            )?;
-            #[cfg(feature = "neighbor-diagnostics")]
-            if box_size.is_triclinic() {
-                self.triclinic_diagnostics = Some(report.into());
-            }
-            #[cfg(not(feature = "neighbor-diagnostics"))]
-            let _ = report;
-        } else {
-            let ncells = dims[0] * dims[1] * dims[2];
+        if let Some(ncells) = grid_cells {
             self.head.clear();
             self.head.resize(ncells, -1);
             self.next.clear();
@@ -491,7 +589,7 @@ impl NeighborList {
 
             // Bin atoms into cells.
             for i in 0..n {
-                let c = self.cell_of(system.pos(i));
+                let c = self.cell_of(system.pos(i), box_size.size.0);
                 self.next[i] = self.head[c];
                 self.head[c] = i as i32;
             }
@@ -546,6 +644,25 @@ impl NeighborList {
                     )?;
                 }
             }
+        } else {
+            #[cfg(feature = "neighbor-diagnostics")]
+            let strategy = self.triclinic_strategy;
+            #[cfg(not(feature = "neighbor-diagnostics"))]
+            let strategy = TriclinicBuildStrategy::Auto;
+            let report = build_triclinic::<BOUNDED>(
+                system,
+                self.list_cutoff2,
+                &self.exclusions,
+                max_pairs,
+                strategy,
+                &mut pairs,
+            )?;
+            #[cfg(feature = "neighbor-diagnostics")]
+            if box_size.is_triclinic() {
+                self.triclinic_diagnostics = Some(report.into());
+            }
+            #[cfg(not(feature = "neighbor-diagnostics"))]
+            let _ = report;
         }
         self.pairs = pairs;
 
@@ -574,7 +691,7 @@ impl NeighborList {
         let lc2 = self.list_cutoff2;
         let box_size = system.box_size;
         let ri = system.pos(i);
-        let ci = self.cell_of(ri);
+        let ci = self.cell_of(ri, box_size.size.0);
         let (ix, iy, iz) = self.unravel(ci);
         for &dz in dzs {
             for &dy in dys {
@@ -602,12 +719,12 @@ impl NeighborList {
         Ok(())
     }
     #[inline]
-    fn cell_of(&self, r: Vec3) -> usize {
+    fn cell_of(&self, r: Vec3, edges: [f64; 3]) -> usize {
         let dims = self.dims;
         let cs = self.cell_size;
-        let ix = ((r.0[0] / cs[0]).floor() as i32).rem_euclid(dims[0] as i32) as usize;
-        let iy = ((r.0[1] / cs[1]).floor() as i32).rem_euclid(dims[1] as i32) as usize;
-        let iz = ((r.0[2] / cs[2]).floor() as i32).rem_euclid(dims[2] as i32) as usize;
+        let ix = cell_axis(r.0[0], edges[0], cs[0], dims[0]);
+        let iy = cell_axis(r.0[1], edges[1], cs[1], dims[1]);
+        let iz = cell_axis(r.0[2], edges[2], cs[2], dims[2]);
         ix * dims[1] * dims[2] + iy * dims[2] + iz
     }
 
@@ -619,6 +736,12 @@ impl NeighborList {
         let ix = c / (dims[1] * dims[2]);
         (ix, iy, iz)
     }
+}
+
+fn neighbor_anchor_error(message: &str) -> crate::ModenaError {
+    crate::ModenaError::Config(format!(
+        "molecular MC checkpoint neighbor anchor: {message}"
+    ))
 }
 
 #[inline]
@@ -647,6 +770,19 @@ fn push_pair<const BOUNDED: bool>(
 fn wrap_cell(idx: i32, dim: usize) -> usize {
     let dim = dim as i32;
     (((idx % dim) + dim) % dim) as usize
+}
+
+#[inline]
+fn cell_axis(position: f64, edge: f64, cell_size: f64, dim: usize) -> usize {
+    let index = (position / cell_size).floor();
+    if index < f64::from(i32::MIN) || index > f64::from(i32::MAX) {
+        // Reduce large aliases with the physical edge before narrowing.
+        // Modulo a rounded cell size would accumulate error over many images.
+        let wrapped = position.rem_euclid(edge);
+        (wrapped / cell_size).floor() as usize % dim
+    } else {
+        (index as i32).rem_euclid(dim as i32) as usize
+    }
 }
 
 /// Distinct neighbor-cell offsets for one axis of length `dim`, deduplicated
@@ -739,6 +875,29 @@ mod tests {
         nl.build(&sys);
         // Half list: one pair (0,1).
         assert_eq!(nl.pairs(), &[(0, 1)]);
+    }
+
+    #[test]
+    fn extreme_finite_orthorhombic_grid_falls_back_to_exact_scan() {
+        // The former 2^25 × 2^25 × 2^25 grid overflows before allocation.
+        let edge = 2_f64.powi(25);
+        let sys = sys_with(
+            &[
+                Vec3::new(edge - 0.125, 0., 0.),
+                Vec3::zero(),
+                Vec3::new(0.25, 0., 0.),
+                Vec3::new(0.5 * edge, 0., 0.),
+            ],
+            edge,
+        );
+        for skin in [0., 0.25] {
+            let mut nl = NeighborList::with_skin_exclusions(1., skin, &[(0, 2)]);
+            nl.build(&sys);
+            assert_eq!(nl.pairs(), &[(0, 1), (1, 2)]);
+            assert!(nl.head.capacity() <= 4096);
+            nl.rebuild_bounded(&sys, 2).unwrap();
+            assert_eq!(nl.pairs(), &[(0, 1), (1, 2)]);
+        }
     }
 
     #[test]

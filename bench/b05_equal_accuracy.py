@@ -63,7 +63,9 @@ def run(binary, frozen, output):
     comparisons = []
     for (method, kappa, kcut), rows in encounters.items():
         times = [timing for _, timing in rows]
-        against_reference = [time / direct for time, direct in zip(times, source_baselines, strict=True)]
+        if len(times) != len(source_baselines):
+            raise ValueError(f"incomplete timing ladder for {method} with κa {kappa} and kcut a {kcut}")
+        against_reference = [time / direct for time, direct in zip(times, source_baselines)]
         comparisons.append({
             "method": method, "kappa_a": kappa, "kcut_a": kcut, "evaluations": len(rows),
             "maximum_force_relative_rms": max(errors["force_relative_rms"] for errors, _ in rows),

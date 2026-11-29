@@ -6,13 +6,13 @@ First compare direct Ewald with dimensionless `(κa, kcut a)` pairs `(5.5, 64)` 
 
 The SPME matrix crosses `κa = 3, 3.6, 4.2` with `kcut a = 64, 80, 96, 128`. At each registered force target, require absolute RMS at most target divided by `a²`, relative RMS at most target, maximum per-atom force error at most ten times target divided by `a²`, and per-atom energy error at most target divided by `a`. Apply ten times target divided by `a` to scalar and tensor virial errors. All eight evaluations must satisfy every limit. This scope isolates neutral small cells. The original charged, special-pair, 216-ion and default-selection results remain in the frozen campaign.
 
-The timing reuses each initialized model and neighbor list. After five warmup evaluations, record five batches of five complete model evaluations with one Rayon thread. Include force reset, real-space force, reciprocal FFT and tensor evaluation. Compare against the converged `(5.5, 64)` direct control. Retain all candidates and per-snapshot timing ranges.
+The timing reuses each initialized model and neighbor list. After five warmup evaluations, record five batches of five complete model evaluations with one Rayon thread. Include force reset, real-space force, reciprocal evaluation and tensor calculation. Compare against the converged `(5.5, 64)` direct control. Retain all candidates and per-snapshot timing ranges.
 
 The matched-target timing comparison also evaluates direct Ewald with `κa = 2.4, 3, 3.6, 4.2` and `kcut a = 12, 16, 20, 24, 32, 40`, at the same real cutoff. Apply identical error gates to both methods. Within each tested matrix compare the fastest setting that meets the target across all eight evaluations, ranked by the median of the per-snapshot timing medians. Use the high-accuracy control as the comparison reference for all settings.
 
 ## Measured results
 
-The direct controls agreed across all eight evaluations. The largest differences were `1.97e-14` in per-atom energy, `6.05e-13` in maximum force and `1.40e-13` in per-atom tensor virial. Eight SPME settings passed every `1e-3` limit. The fastest of those used `κa = 3.0` and `kcut a = 64`, with maximum relative force RMS `4.51e-4`. The fastest direct setting at the same target used `κa = 3.0` and `kcut a = 20` and had maximum relative force RMS `3.92e-4`.
+The direct controls agreed across all eight evaluations. The largest differences were `1.97e-14` in per-atom energy, `6.05e-13` in maximum force and `1.40e-13` in per-atom tensor virial. Eight SPME settings passed every `1e-3` limit. The fastest of those used `κa = 3.0` and `kcut a = 64`, with maximum relative force RMS `4.51e-4`. The fastest direct setting at the same target used `κa = 3.0` and `kcut a = 20` and had maximum relative force RMS `3.92e-4`. These timings precede the shared argument reduction below and rank only the tested settings.
 
 | Target | Fastest measured SPME | Fastest measured direct Ewald |
 | --- | ---: | ---: |

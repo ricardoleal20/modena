@@ -7,7 +7,6 @@ use wgpu::{util::DeviceExt, BufferUsages};
 mod energy;
 use energy::EnergyHistory;
 
-const MAX_ATOMS: usize = 8192;
 const STEPS_PER_SUBMISSION: usize = 256;
 
 const VERLET: &str = r#"
@@ -192,6 +191,9 @@ fn read_f32<T>(
 }
 
 impl GpuResidentNve {
+    /// Maximum atom count supported by the resident all-pairs integrator.
+    pub const MAX_ATOMS: usize = 8192;
+
     /// Upload initial state and enqueue the step-zero force evaluation.
     /// `None` indicates device unavailability.
     pub fn new(
@@ -203,7 +205,7 @@ impl GpuResidentNve {
     ) -> Result<Option<Self>> {
         let n = system.n();
         let edge = system.box_size.size.0;
-        if !(1..=MAX_ATOMS).contains(&n)
+        if !(1..=Self::MAX_ATOMS).contains(&n)
             || system.box_size.is_triclinic()
             || system.constraint_count() != 0
             || system.species.len() != n
@@ -212,9 +214,10 @@ impl GpuResidentNve {
             || system.positions.len() != 3 * n
             || system.velocities.len() != 3 * n
         {
-            return Err(invalid(
-                "requires a fixed orthorhombic single-species state of 1 to 8192 free atoms",
-            ));
+            return Err(invalid(&format!(
+                "requires a fixed orthorhombic single-species state of 1 to {} free atoms",
+                Self::MAX_ATOMS
+            )));
         }
         let narrowed_epsilon = epsilon as f32;
         if !epsilon.is_finite()
@@ -411,7 +414,7 @@ impl GpuResidentNve {
             for _ in 0..batch {
                 self.encode_step(&mut encoder);
             }
-            self.submit_steps(encoder, batch);
+            self.submit_compute(encoder, batch);
         }
         Ok(())
     }
@@ -436,23 +439,50 @@ impl GpuResidentNve {
             self.energy_history.reset(&mut encoder);
             for _ in 0..batch {
                 self.encode_step(&mut encoder);
-                self.energy_history.encode_step(&mut encoder);
+                self.energy_history.record(&mut encoder);
             }
-            let byte_count = self.energy_history.copy_to_staging(&mut encoder, batch);
-            self.submit_steps(encoder, batch);
-            let finite = self
-                .energy_history
-                .read(&self.model.device, byte_count, &mut records)?;
-            self.transfers.readback_bytes =
-                self.transfers.readback_bytes.saturating_add(byte_count);
-            if !finite {
-                return Err(invalid(&format!(
-                    "nonfinite state or energy in batch ending at step {}",
-                    self.step
-                )));
-            }
+            self.submit_energy_records(encoder, batch, batch, |energy| records.push(energy))?;
         }
         Ok(records)
+    }
+
+    /// Reduce and map the current step's energy without advancing the trajectory.
+    ///
+    /// This submits one compute pass and maps three f32 values.
+    pub fn observe_energy(&mut self) -> Result<ResidentEnergy> {
+        let mut encoder = self
+            .model
+            .device
+            .create_command_encoder(&Default::default());
+        self.energy_history.reset(&mut encoder);
+        self.energy_history.record(&mut encoder);
+        let mut current = None;
+        self.submit_energy_records(encoder, 0, 1, |energy| current = Some(energy))?;
+        current.ok_or_else(|| invalid("missing current energy record"))
+    }
+
+    fn submit_energy_records(
+        &mut self,
+        mut encoder: wgpu::CommandEncoder,
+        steps: usize,
+        record_count: usize,
+        receive: impl FnMut(ResidentEnergy),
+    ) -> Result<()> {
+        let byte_count = self
+            .energy_history
+            .copy_to_staging(&mut encoder, record_count);
+        self.submit_compute(encoder, steps);
+        let finite = self
+            .energy_history
+            .read(&self.model.device, byte_count, receive)?;
+        self.transfers.readback_bytes = self.transfers.readback_bytes.saturating_add(byte_count);
+        if !finite {
+            return Err(invalid(&format!(
+                "nonfinite state or energy in batch ending at step {}",
+                self.step
+            )));
+        }
+        Ok(())
     }
 
     fn next_step(&self, steps: usize) -> Result<usize> {
@@ -467,7 +497,7 @@ impl GpuResidentNve {
         dispatch(encoder, &self.kick, &self.verlet_group, self.n);
     }
 
-    fn submit_steps(&mut self, encoder: wgpu::CommandEncoder, steps: usize) {
+    fn submit_compute(&mut self, encoder: wgpu::CommandEncoder, steps: usize) {
         self.model.queue.submit([encoder.finish()]);
         self.transfers.compute_submissions = self.transfers.compute_submissions.saturating_add(1);
         self.step += steps;

@@ -259,3 +259,52 @@ fn resident_energy_history_reports_nonfinite_position_with_finite_energy() {
     assert_eq!(resident.transfers().readback_bytes, 12);
     assert!(resident.observe().is_err());
 }
+
+#[test]
+fn resident_observes_current_energy_without_advancing_or_mapping_state() {
+    let system = fixture();
+    let Some(mut resident) = backend(&system) else {
+        return;
+    };
+    for step in [0, 2] {
+        let before = resident.transfers();
+        let energy = resident.observe_energy().unwrap();
+        let after = resident.transfers();
+        assert_eq!(resident.step(), step);
+        assert_eq!(after.uploaded_bytes, before.uploaded_bytes);
+        assert_eq!(after.readback_bytes - before.readback_bytes, 12);
+        assert_eq!(after.compute_submissions - before.compute_submissions, 1);
+        let full = resident.observe().unwrap();
+        for (compact, explicit) in [
+            (energy.kinetic, full.kinetic),
+            (energy.potential, full.potential),
+            (energy.virial, full.virial),
+        ] {
+            assert!((compact - explicit).abs() <= 2e-6 * explicit.abs().max(1.0));
+        }
+        if step == 0 {
+            resident.advance(2).unwrap();
+        }
+    }
+}
+
+#[test]
+fn resident_reports_unrepresentable_total_energy_at_step_zero() {
+    let mut system = lattice::fcc(1.64, [4, 4, 4], "Ar");
+    system.masses.fill(1.0);
+    for velocity in system.velocities.as_chunks_mut::<3>().0 {
+        velocity[0] = 2e18;
+    }
+    let Some(mut resident) = backend_with(&system, 0.0, 0.001) else {
+        return;
+    };
+    let before = resident.transfers();
+    assert!(resident.observe_energy().is_err());
+    let after = resident.transfers();
+    assert_eq!(resident.step(), 0);
+    assert_eq!(after.uploaded_bytes, before.uploaded_bytes);
+    assert_eq!(after.readback_bytes - before.readback_bytes, 12);
+    assert_eq!(after.compute_submissions - before.compute_submissions, 1);
+    let explicit = resident.observe().unwrap();
+    assert!(explicit.kinetic.is_finite() && explicit.kinetic > f64::from(f32::MAX));
+}

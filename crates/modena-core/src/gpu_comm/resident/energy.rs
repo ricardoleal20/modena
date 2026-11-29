@@ -113,13 +113,17 @@ impl EnergyHistory {
         encoder.clear_buffer(&self.history, 0, Some(CURSOR_BYTES));
     }
 
-    pub(super) fn encode_step(&self, encoder: &mut wgpu::CommandEncoder) {
+    pub(super) fn record(&self, encoder: &mut wgpu::CommandEncoder) {
         // One workgroup reduces strided atom totals and advances the batch cursor.
         dispatch(encoder, &self.pipeline, &self.group, 1);
     }
 
-    pub(super) fn copy_to_staging(&self, encoder: &mut wgpu::CommandEncoder, steps: usize) -> u64 {
-        let byte_count = (steps * ENERGY_COMPONENTS * size_of::<f32>()) as u64;
+    pub(super) fn copy_to_staging(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        record_count: usize,
+    ) -> u64 {
+        let byte_count = (record_count * ENERGY_COMPONENTS * size_of::<f32>()) as u64;
         encoder.copy_buffer_to_buffer(&self.history, CURSOR_BYTES, &self.staging, 0, byte_count);
         byte_count
     }
@@ -128,20 +132,20 @@ impl EnergyHistory {
         &self,
         device: &wgpu::Device,
         byte_count: u64,
-        records: &mut Vec<ResidentEnergy>,
+        mut receive: impl FnMut(ResidentEnergy),
     ) -> Result<bool> {
         read_f32(device, &self.staging, byte_count, |values| {
             if values.iter().any(|x| !x.is_finite()) {
                 return false;
             }
             let (records_f32, _) = values.as_chunks::<ENERGY_COMPONENTS>();
-            records.extend(records_f32.iter().map(|&[kinetic, potential, virial]| {
-                ResidentEnergy {
+            for &[kinetic, potential, virial] in records_f32 {
+                receive(ResidentEnergy {
                     kinetic: kinetic.into(),
                     potential: potential.into(),
                     virial: virial.into(),
-                }
-            }));
+                });
+            }
             true
         })
     }

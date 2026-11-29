@@ -8,6 +8,8 @@ Register eight independent seeds `401` through `408`. Start them at cubic volume
 
 The independent `bench/b08_ideal_volume.py` oracle calculates moments and the CDF of Gamma shape 5, rate 0.01, conditioned on this support. Probe the empirical CDF at volumes 200, 300, 500, 700 and 900. Report per-seed means, mean squared deviations about the analytic mean, empirical CDFs and autocorrelation diagnostics. Use positive-pair ESS for volume and each observable. Require pooled ESS of at least 1,000 for each quantity, at least 100 per chain, and report the eight estimates separately. Use the mean and standard error of the eight independent chain estimates with a multiplier 4.5 to form the confidence intervals. For acceptance, require every interval to lie within 2% of the analytic mean, 8% of the analytic variance or 0.02 absolute CDF error, as applicable. Intervals crossing an acceptance boundary are inconclusive unless they fall entirely outside the allowed range. Keep original chain outcomes and verify rigid distances separately. Freeze the exact harness and machine identifiers before launching the gate.
 
+The Rust example `b08_ideal_water` calls the managed production barostat hook with independent zero-interaction models and cutoff 2. Initial velocities are all zero. Record all 69,632 draws per chain as little-endian float64 volumes. Verify all 12 intramolecular distances after every attempt with an absolute tolerance of 1e-10 in reduced length. For the equivalent-image control, add one whole cell edge to selected Cartesian coordinates of the H atoms at seed 401. Require bitwise agreement of the retained volumes for the first 1,024 attempts and the same distance tolerance. `bench/b08_analyze_ideal.py` computes the statistical gates from the binary logs with FFT autocovariances and the initial positive sequence estimator.
+
 This protocol does not establish any property of liquid water. The gate probes the sampled distribution in `dV` with the volume guard represented explicitly. The ideal ensemble can populate the boundary region, so it is sensitive to both boundary handling and the Jacobian.
 
 ## Independent liquid reference preflight
@@ -39,3 +41,9 @@ Run native direct Ewald at reciprocal cutoffs 7 and 8 Å⁻¹ and native SPME at
 | Native SPME 12 Å⁻¹ vs OpenMM 80³ | 3e-4 | 0.015 | 0.075 | 0.03 |
 
 The native 6 Å⁻¹ SPME and OpenMM 48³ results are diagnostic. All listed gates must pass to use this snapshot set as the prerequisite for the planned matched trajectory comparison. The selected cutoff and cell sizes define a finite-system, shifted-force SPC/E benchmark. These comparisons establish only the force and energy evaluation on the registered snapshots.
+
+### Snapshot result
+
+The registered comparison ran on source `d85528c` with Rust 1.100 and OpenMM 8.6.1 Reference. LJ passed, with a largest force component difference of 8.62e-14 kcal/mol/Å. The native direct Ewald and OpenMM convergence gates passed. For native direct Ewald versus OpenMM, component force RMS reached 2.63e-5 kcal/mol/Å and the largest volume energy change discrepancy was 1.54e-5 kcal/mol.
+
+The native 12 Å⁻¹ SPME candidate failed the energy-per-water gate. Its maximum difference was 0.00129988 kcal/mol per water, against the registered limit of 0.0003. Its force RMS and volume energy change discrepancy passed at 0.00309 kcal/mol/Å and 0.02392 kcal/mol, respectively. The frozen snapshot gate therefore failed for this SPME setting. Raw native snapshots, all three OpenMM resolutions and the comparison report are in `target/b08-evidence/snapshot-d85528c/`. The matched density and RDF gate remains pending.

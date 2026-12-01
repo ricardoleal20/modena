@@ -38,6 +38,8 @@ pub mod lattice;
 pub mod mpi_comm;
 #[cfg(feature = "mpi")]
 pub mod mpi_local;
+#[cfg(feature = "mpi")]
+pub mod mpi_profile;
 pub mod neighbor;
 pub mod nose_hoover;
 mod periodic_geometry;

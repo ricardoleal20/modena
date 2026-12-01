@@ -80,9 +80,14 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libopenmpi-dev openmpi-bin
       - name: Clippy (mpi feature)
         run: cargo clippy --locked --workspace --all-targets --features modena-core/mpi -- -D warnings
+      - name: Profiling configuration and result regressions
+        run: |
+          cargo test --locked -p modena-core --features mpi --lib mpi_profile::tests
+          cargo test --locked -p modena-core --features mpi --example mpi_local_scaling
+          python3 -m unittest discover -s bench/tests -p test_mpi_local_profile.py -v
       - name: Build MPI tests
-        run: cargo test --locked -p modena-core --features mpi --test mpi_decomp --test mpi_halo_workspace --test mpi_local_nve --no-run --message-format=json > "$RUNNER_TEMP/modena-mpi-artifacts.jsonl"
-      - name: Run distributed force, halo and trajectory tests
+        run: cargo test --locked -p modena-core --features mpi --test mpi_decomp --test mpi_halo_workspace --test mpi_local_nve --test mpi_profiling --no-run --message-format=json > "$RUNNER_TEMP/modena-mpi-artifacts.jsonl"
+      - name: Run distributed force, halo, trajectory and profiling tests
         # Exercise genuine inter-rank exchange on hosted runners with limited slots.
         run: |
           python3 - <<'PY'
@@ -92,7 +97,7 @@ jobs:
           import subprocess
 
           messages = Path(os.environ['RUNNER_TEMP'], 'modena-mpi-artifacts.jsonl').read_text().splitlines()
-          targets = ('mpi_decomp', 'mpi_halo_workspace', 'mpi_local_nve')
+          targets = ('mpi_decomp', 'mpi_halo_workspace', 'mpi_local_nve', 'mpi_profiling')
           for name in targets:
               executables = {
                   row['executable']

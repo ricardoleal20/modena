@@ -1,6 +1,7 @@
 use super::{accumulate_local_pairs, neighbor_ranks, OwnedAtoms};
 use crate::decomp::{DomainDecomposition, RankGrid};
 use crate::error::{ModenaError, Result};
+use crate::mpi_profile::{elapsed, start, MpiPhaseTimings};
 use crate::neighbor::NeighborList;
 use crate::potential::PairPotential;
 use crate::system::{SimBox, System};
@@ -121,12 +122,43 @@ impl MpiPairWorkspace {
         potential: &P,
         owned: &OwnedAtoms,
     ) -> Result<MpiPairEvaluation> {
+        self.evaluate_impl::<false, C, P>(world, decomp, potential, owned)
+            .map(|(evaluation, _)| evaluation)
+    }
+
+    /// Compute the same forces as [`Self::evaluate`], with local phase timings.
+    ///
+    /// Timings are seconds on this rank, including waits inside blocking MPI
+    /// calls. No profiling collectives or barriers are added. Aggregate only
+    /// after the timed loop; maxima of separate phases need not share a rank.
+    /// The normal [`Self::evaluate`] path does not read the profiling clock.
+    pub fn evaluate_profiled<C: Communicator, P: PairPotential>(
+        &mut self,
+        world: &C,
+        decomp: &DomainDecomposition,
+        potential: &P,
+        owned: &OwnedAtoms,
+    ) -> Result<(MpiPairEvaluation, MpiPhaseTimings)> {
+        self.evaluate_impl::<true, C, P>(world, decomp, potential, owned)
+    }
+
+    fn evaluate_impl<const PROFILE: bool, C: Communicator, P: PairPotential>(
+        &mut self,
+        world: &C,
+        decomp: &DomainDecomposition,
+        potential: &P,
+        owned: &OwnedAtoms,
+    ) -> Result<(MpiPairEvaluation, MpiPhaseTimings)> {
+        let total_start = start::<PROFILE>();
+        let mut timings = MpiPhaseTimings::default();
         if world.test_inter() {
             return Err(ModenaError::Config(
                 "MPI pair workspace requires an intra-communicator".into(),
             ));
         }
-        let pair_policy = self.validate_inputs(world, decomp, potential, owned)?;
+        let pair_policy =
+            self.validate_inputs::<PROFILE, C, P>(world, decomp, potential, owned, &mut timings)?;
+        let halo_start = start::<PROFILE>();
         let rank = world.rank() as usize;
         let rank_changed = self.rank != Some(rank);
         if rank_changed {
@@ -136,6 +168,7 @@ impl MpiPairWorkspace {
                 .collect();
             self.rank = Some(rank);
         }
+        timings.halo_local += elapsed(halo_start);
 
         let n_owned = owned.gids.len();
         let mut membership_changed = rank_changed || self.n_owned != n_owned;
@@ -143,11 +176,18 @@ impl MpiPairWorkspace {
         let mut halo_received = 0;
         for peer in &mut self.peers {
             let old_count = peer.received_count();
-            peer.forward(world, owned, &self.owned_positions, self.radius2);
+            peer.forward::<PROFILE, C>(
+                world,
+                owned,
+                &self.owned_positions,
+                self.radius2,
+                &mut timings,
+            );
             membership_changed |= old_count != peer.received_count();
             halo_sent += peer.send_indices.len();
             halo_received += peer.received_count();
         }
+        let halo_start = start::<PROFILE>();
         self.n_owned = n_owned;
         let layout_changed = self.update_local_view(owned) || membership_changed;
         let policy_changed = self.pair_policy != Some(pair_policy);
@@ -158,19 +198,32 @@ impl MpiPairWorkspace {
         let unique = self.gids[n_owned..]
             .iter()
             .all(|&gid| self.seen_ids.insert(gid));
+        timings.halo_local += elapsed(halo_start);
         let (potential_local, virial_local) = if unique {
+            let neighbor_start = start::<PROFILE>();
             if self.local.n() != 0 && (layout_changed || policy_changed) {
                 self.neighbors.force_rebuild(&self.local);
             } else {
                 self.neighbors.build(&self.local);
             }
-            accumulate_local_pairs(
+            let neighbor_seconds = elapsed(neighbor_start);
+            // The build call includes its displacement/cache check. Classify
+            // by actual rebuilding, without changing neighbor-list behavior.
+            if self.neighbors.rebuild_count() != before {
+                timings.neighbor_rebuild += neighbor_seconds;
+            } else {
+                timings.neighbor_check += neighbor_seconds;
+            }
+            let forces_start = start::<PROFILE>();
+            let pair_result = accumulate_local_pairs(
                 &mut self.local,
                 &self.gids,
                 n_owned,
                 &self.neighbors,
                 potential,
-            )
+            );
+            timings.forces += elapsed(forces_start);
+            pair_result
         } else {
             // This layout was not committed to the neighbor list.
             self.pair_policy = None;
@@ -180,13 +233,15 @@ impl MpiPairWorkspace {
         let mut offset = 3 * n_owned;
         for peer in &mut self.peers {
             let end = offset + peer.recv_positions.len();
-            peer.reverse(world, &mut self.local.forces, offset..end);
+            peer.reverse::<PROFILE, C>(world, &mut self.local.forces, offset..end, &mut timings);
             offset = end;
         }
 
         let local = [potential_local, virial_local, f64::from(!unique)];
         let mut global = local;
+        let reduction_start = start::<PROFILE>();
         world.all_reduce_into(&local, &mut global, SystemOperation::sum());
+        timings.reductions_mpi += elapsed(reduction_start);
         if global[2] != 0.0 {
             return Err(ModenaError::Config("duplicate MPI atom ID in halo".into()));
         }
@@ -194,23 +249,29 @@ impl MpiPairWorkspace {
         let count_bytes = (self.peers.len() * size_of::<mpi::Count>()) as u64;
         let forward_bytes = halo_sent as u64 * (3 * size_of::<f64>() + 2 * size_of::<u64>()) as u64;
         let reverse_bytes = halo_received as u64 * (3 * size_of::<f64>()) as u64;
-        Ok(MpiPairEvaluation {
-            forces: self.local.forces[..3 * n_owned].to_vec(),
+        let halo_start = start::<PROFILE>();
+        let forces = self.local.forces[..3 * n_owned].to_vec();
+        timings.halo_local += elapsed(halo_start);
+        let evaluation = MpiPairEvaluation {
+            forces,
             potential: global[0],
             virial: global[1],
             halo_sent_atoms: halo_sent,
             halo_received_atoms: halo_received,
             wire_bytes_sent: count_bytes + forward_bytes + reverse_bytes,
             neighbor_rebuilds: self.neighbors.rebuild_count() - before,
-        })
+        };
+        timings.finish(elapsed(total_start));
+        Ok((evaluation, timings))
     }
 
-    fn validate_inputs<C: Communicator, P: PairPotential>(
+    fn validate_inputs<const PROFILE: bool, C: Communicator, P: PairPotential>(
         &mut self,
         world: &C,
         decomp: &DomainDecomposition,
         potential: &P,
         owned: &OwnedAtoms,
+        timings: &mut MpiPhaseTimings,
     ) -> Result<(f64, usize)> {
         let cutoff = potential.cutoff();
         let cutoff2 = potential.cutoff2();
@@ -279,11 +340,13 @@ impl MpiPairWorkspace {
         ];
         let local = configuration.map(|value| [value, !value]);
         let mut global = local;
+        let reduction_start = start::<PROFILE>();
         world.all_reduce_into(
             local.as_flattened(),
             global.as_flattened_mut(),
             SystemOperation::min(),
         );
+        timings.reductions_mpi += elapsed(reduction_start);
         if global[0][0] == 0
             || global
                 .iter()
@@ -410,13 +473,15 @@ impl PeerHalo {
         self.recv_positions.len() / 3
     }
 
-    fn forward<C: Communicator>(
+    fn forward<const PROFILE: bool, C: Communicator>(
         &mut self,
         world: &C,
         owned: &OwnedAtoms,
         owned_positions: &[Vec3],
         radius2: f64,
+        timings: &mut MpiPhaseTimings,
     ) {
+        let halo_start = start::<PROFILE>();
         self.send_indices.clear();
         self.send_positions.clear();
         self.send_ids.clear();
@@ -432,11 +497,17 @@ impl PeerHalo {
         // exchange is next on the list of its first unfinished peer.
         let peer = world.process_at_rank(self.rank);
         let n_send = self.send_indices.len() as mpi::Count;
+        timings.halo_local += elapsed(halo_start);
+        let communication_start = start::<PROFILE>();
         let (n_recv, _) = send_receive::<mpi::Count, _, _, _>(&n_send, &peer, &peer);
+        timings.halo_forward_mpi += elapsed(communication_start);
+        let halo_start = start::<PROFILE>();
         let n_recv = n_recv as usize;
         self.recv_positions.resize(3 * n_recv, 0.0);
         self.recv_ids.resize(2 * n_recv, 0);
+        timings.halo_local += elapsed(halo_start);
         if n_send != 0 || n_recv != 0 {
+            let communication_start = start::<PROFILE>();
             send_receive_into(
                 &self.send_positions[..],
                 &peer,
@@ -444,25 +515,32 @@ impl PeerHalo {
                 &peer,
             );
             send_receive_into(&self.send_ids[..], &peer, &mut self.recv_ids[..], &peer);
+            timings.halo_forward_mpi += elapsed(communication_start);
         }
     }
 
-    fn reverse<C: Communicator>(
+    fn reverse<const PROFILE: bool, C: Communicator>(
         &mut self,
         world: &C,
         forces: &mut [f64],
         ghost_range: std::ops::Range<usize>,
+        timings: &mut MpiPhaseTimings,
     ) {
+        let halo_start = start::<PROFILE>();
         self.recv_forces.resize(3 * self.send_indices.len(), 0.0);
+        timings.halo_local += elapsed(halo_start);
         if !ghost_range.is_empty() || !self.recv_forces.is_empty() {
             let peer = world.process_at_rank(self.rank);
+            let communication_start = start::<PROFILE>();
             send_receive_into(
                 &forces[ghost_range],
                 &peer,
                 &mut self.recv_forces[..],
                 &peer,
             );
+            timings.halo_reverse_mpi += elapsed(communication_start);
         }
+        let halo_start = start::<PROFILE>();
         for (&index, force) in self
             .send_indices
             .iter()
@@ -472,5 +550,6 @@ impl PeerHalo {
                 *f += contribution;
             }
         }
+        timings.halo_local += elapsed(halo_start);
     }
 }

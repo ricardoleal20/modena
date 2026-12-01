@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b29">
+  <meta name="description" content="Explore MODENA, an open-source molecular dynamics engine in Rust, through an interactive argon trajectory and radial distribution map.">
+  <title>MODENA · Molecular dynamics in Rust</title>
+  <link rel="icon" href="assets/brand/modena-icon-256.png">
+  <link rel="stylesheet" href="lab.css">
+</head>
+<body id="top">
+  <canvas id="surface-wave" aria-hidden="true"></canvas>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast">
+    <div class="shell mast-inner" data-wave-rule="bottom">
+      <div class="brand-tools">
+        <a class="brand" href="#top" aria-label="MODENA home"><img src="assets/brand/modena-icon-256.png" width="32" height="32" alt="">MODENA</a>
+        <div class="wave-picker" role="group" aria-label="Background wave intensity" hidden>
+          <span aria-hidden="true">Wave</span>
+          <a href="#wave-subtle">Subtle</a>
+          <a href="#wave-pronounced">Pronounced</a>
+        </div>
+      </div>
+      <nav aria-label="Main navigation">
+        <a href="#capabilities">Capabilities</a><a href="#quickstart">Quickstart</a><a href="#cite">Cite</a>
+        <a class="repo-link" href="https://github.com/ricardoleal20/modena">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="lab" aria-labelledby="hero-title">
+      <div class="shell lab-inner">
+        <div class="intro">
+          <h1 id="hero-title">Molecular dynamics in Rust.</h1>
+          <p>Define particles and forces in TOML. Follow their motion in an XYZ trajectory and read the thermodynamics from CSV.</p>
+          <a class="run-link" href="#quickstart">Run the argon example <span aria-hidden="true">↓</span></a>
+        </div>
+        <figure class="particle-plot">
+          <div class="viewport cell-viewport"><img class="still" src="trajectory.webp" alt="A periodic cubic cell containing 256 argon atoms, with atom 236 highlighted."><canvas id="particles" role="img" aria-label="An orthographic view of 256 argon atoms in a periodic cell, with atom 236 highlighted in orange."></canvas></div>
+          <figcaption data-wave-rule="top"><a href="https://github.com/ricardoleal20/modena/blob/6ac1ced09ef476b48b84b9f991c69cd469ef9678/examples/argon_nve.toml">argon_nve.toml ↗</a><span>256 Ar · NVE · Δt* = 0.005</span></figcaption>
+        </figure>
+        <div class="analysis-band" data-wave-rule="top">
+          <div class="analysis-copy">
+            <h2 id="radial-title">Radial intensity map</h2>
+            <p>Each row shows the argon cell every 100 steps. Warmer bands mark the distances where pairs of atoms cluster.</p>
+            <a href="https://github.com/ricardoleal20/modena/tree/6ac1ced09ef476b48b84b9f991c69cd469ef9678">Source · 6ac1ced ↗</a>
+          </div>
+          <div class="map-plot">
+            <figure aria-labelledby="radial-title">
+              <div class="viewport map-viewport"><img class="still" src="intensity.webp" alt="Argon pair separations as a heatmap. The lower curve shows peaks above and troughs below the run average at the final step."><canvas id="map" role="img" aria-label="Argon radial distribution. The heatmap shows the absolute distribution across 21 saved frames. The lower plot shows deviations from the mean of 201 finer-resolution profiles."></canvas></div>
+            </figure>
+            <p class="static-info">Saved frame · Step 2,000 of 2,000</p>
+            <p class="figure-note">Orange peaks show more pairs than average at that distance. Blue troughs show fewer. The profile samples every 10 steps with 0.015σ smoothing. Its vertical scale expands small differences near zero.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div class="shell content">
+<section class="lower-section" id="capabilities" data-od-id="capabilities" aria-labelledby="capabilities-title">
+  <h2 class="section-title" id="capabilities-title">Engine capabilities</h2>
+  <dl class="capabilities-list">
+    <div><dt><a href="https://github.com/ricardoleal20/modena/blob/main/docs/VALIDATED_SCOPE.md">Interaction models</a></dt>
+      <dd>Choose Lennard-Jones, Buckingham, Morse, soft-sphere or tabulated pair potentials. Add bond, angle and dihedral terms for molecular systems.</dd></div>
+    <div><dt><a href="https://github.com/ricardoleal20/modena/tree/main/examples/chemical">Time integration</a></dt>
+      <dd>Run velocity-Verlet NVE, thermostat-controlled NVT or isotropic Monte Carlo NPT. Rigid water has a dedicated molecular NPT protocol. SHAKE/RATTLE is available for constrained dynamics.</dd></div>
+    <div><dt><a href="https://github.com/ricardoleal20/modena/blob/main/examples/chemical/ionic_spme.toml">Periodic electrostatics</a></dt>
+      <dd>Evaluate charged systems with direct Ewald summation or smooth particle mesh Ewald in orthorhombic cells.</dd></div>
+    <div><dt><a href="https://github.com/ricardoleal20/modena/tree/main">Run interfaces</a></dt>
+      <dd>Run TOML inputs from the CLI, embed the Rust library, configure runs in Python or expose local tools through MCP. Save XYZ positions, CSV thermodynamic logs and restart checkpoints.</dd></div>
+    <div><dt><a href="https://github.com/ricardoleal20/modena/blob/main/docs/B09_VERIFICATION.md">ASE integration</a></dt>
+      <dd>Use one-shot or persistent ASE EMT sessions for supported metals in fully periodic, unconstrained fixed-cell NVE or NVT runs. In the other direction, MODENA supplies single-species Lennard-Jones energies and forces to ASE in fully periodic orthorhombic cells.</dd></div>
+    <div><dt><a href="https://github.com/ricardoleal20/modena/tree/main/crates/modena-core/examples">Parallel execution</a></dt>
+      <dd>The CPU engine uses Rayon for pair forces. Separate experimental GPU and MPI examples run Lennard-Jones dynamics in the NVE ensemble.</dd></div>
+  </dl>
+  <a class="text-link" href="https://github.com/ricardoleal20/modena/blob/main/docs/VALIDATED_SCOPE.md">Validation scope and limitations ↗</a>
+</section>
+<section class="lower-section" id="quickstart" data-od-id="quickstart" data-wave-rule="top" aria-labelledby="quickstart-title">
+  <h2 class="section-title" id="quickstart-title">Run the argon example</h2>
+  <p>With Git and Rust 1.90 or newer, build the revision behind this figure and run the input from the repository root.</p>
+  <pre class="command-block"><code>git clone https://github.com/ricardoleal20/modena.git
+cd modena
+git switch --detach 6ac1ced09ef476b48b84b9f991c69cd469ef9678
+cargo build --locked --release --bin modena
+./target/release/modena check -i examples/argon_nve.toml
+RAYON_NUM_THREADS=1 ./target/release/modena run -i examples/argon_nve.toml</code></pre>
+  <p>Find the trajectory in <code>examples/argon_nve_traj.xyz</code> and the energy log in <code>examples/argon_nve_energy.csv</code>.</p>
+  <a class="text-link" href="https://github.com/ricardoleal20/modena/blob/6ac1ced09ef476b48b84b9f991c69cd469ef9678/examples/argon_nve.toml">Read the argon input ↗</a>
+</section>
+<section class="lower-section" id="cite" data-od-id="citation" data-wave-rule="top" aria-labelledby="cite-title">
+  <h2 class="section-title" id="cite-title">Cite MODENA</h2>
+  <p>If you use MODENA in research, include the version or commit you ran.</p>
+  <p class="reference">MODENA contributors (2026). MODENA: Molecular Dynamics Engine for Numerical Atomistics (version 0.1.1). <a href="https://github.com/ricardoleal20/modena">GitHub</a>.</p>
+  <details id="bibtex-details"><summary>View BibTeX</summary>
+    <pre class="command-block" id="bibtex">@software{modena2026,
+  author  = {{MODENA contributors}},
+  title   = {{MODENA}: Molecular Dynamics Engine for Numerical Atomistics},
+  version = {0.1.1},
+  date    = {2026-10-22},
+  year    = {2026},
+  url     = {https://github.com/ricardoleal20/modena}
+}</pre>
+  </details>
+  <button class="copy-button" id="copy-citation" hidden type="button" aria-controls="bibtex">Copy BibTeX</button>
+  <span id="copy-status" role="status"></span>
+  <a class="text-link" href="https://github.com/ricardoleal20/modena/blob/main/CITATION.cff">Citation metadata ↗</a>
+</section>
+    </div>
+  </main>
+  <footer class="shell foot" data-wave-rule="top"><a href="#top">MODENA ↑</a><a href="https://github.com/ricardoleal20/modena/blob/main/LICENSE">MIT License ↗</a></footer>
+  <script src="argon-data.js"></script>
+  <script src="radial-profiles.js"></script>
+  <script src="instrument.js"></script>
+  <script src="background-wave.js"></script>
+  <script src="lab.js"></script>
+</body>
+</html>

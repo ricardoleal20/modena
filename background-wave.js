@@ -9,8 +9,6 @@ window.createSurfaceWave = function createSurfaceWave(canvas) {
     subtle: { height: .78, opacity: .56 },
     pronounced: { height: 1.35, opacity: .96 }
   };
-  const picker = document.querySelector(".wave-picker");
-  const choices = picker.querySelectorAll("a");
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const stillPhase = .35;
   const bell = (x, spread) => Math.exp(-((x / spread) ** 2));
@@ -41,15 +39,10 @@ window.createSurfaceWave = function createSurfaceWave(canvas) {
 
   function selectWave() {
     let name = document.documentElement.dataset.waveStyle || "subtle";
-    for (const choice of choices) {
-      if (choice.hash === location.hash) name = choice.hash.slice("#wave-".length);
-    }
+    if (location.hash === "#wave-subtle") name = "subtle";
+    if (location.hash === "#wave-pronounced") name = "pronounced";
     style = styles[name];
     document.documentElement.dataset.waveStyle = name;
-    for (const choice of choices) {
-      if (choice.hash === "#wave-" + name) choice.setAttribute("aria-current", "true");
-      else choice.removeAttribute("aria-current");
-    }
     draw(still ? stillPhase : lastPhase);
   }
 
@@ -194,7 +187,6 @@ window.createSurfaceWave = function createSurfaceWave(canvas) {
 
   selectWave();
   window.addEventListener("hashchange", selectWave);
-  picker.hidden = false;
   const observer = new ResizeObserver(() => {
     dirty = true;
     if (still) draw(stillPhase);

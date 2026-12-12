@@ -67,7 +67,9 @@ check to match the exact name emitted by Actions. For MPI this is
 2. Update the workspace version in `Cargo.toml`, the Python version in
    `python/pyproject.toml` and `python/modena/__init__.py`, `CITATION.cff`, and
    `CHANGELOG.md`. Internal Cargo dependency versions and lockfiles must agree.
-   Use the actual release date; do not change historical release records.
+   Use the actual release date and preserve historical release records.
+   Remove the previous version's `doi` from `CITATION.cff` when changing
+   the version number.
 3. Confirm that `LICENSE`, each distributable Rust crate's `LICENSE`, and
    `python/LICENSE` are byte-identical. Preserve third-party notices if future
    contributions include third-party material.
@@ -111,6 +113,10 @@ check to match the exact name emitted by Actions. For MPI this is
    validation limitations in a versioned release note under `docs/releases/`.
    Confirm the GitHub CI run for that commit, then tag and publish the release
    deliberately. Mark early development releases as prereleases.
+9. After Zenodo archives the release, check that the record links to the
+   correct GitHub tag. Add the version DOI to `CITATION.cff`, the README badge
+   and the example citation in a follow-up PR. Keep the project DOI for
+   citations covering all versions. Leave the published tag unchanged.
 
 GitHub releases and registry uploads are separate steps. A successful local
 check is not evidence that a package was uploaded or that hosted CI passed.

@@ -47,6 +47,28 @@ fn evaluate(m: &dyn ForceModel, s: &System) -> (f64, f64, Vec<f64>) {
         .unwrap();
     (u, v.w, t.forces)
 }
+
+// Keep the worker busy between calls. On macOS, returning from install
+// can lazily allocate Rayon's sleep mutex and condition variable.
+fn warm_allocations(
+    pool: &rayon::ThreadPool,
+    model: &SpmeForceModel,
+    system: &mut System,
+    neighbors: &mut NeighborList,
+) -> usize {
+    // Initialize every worker's wakeup mutex before sampling the global allocator.
+    pool.broadcast(|_| ());
+    pool.install(|| {
+        let mut virial = Virial::default();
+        model.compute(system, &mut virial, neighbors).unwrap();
+        system.zero_forces();
+        virial.w = 0.0;
+        let before = ALLOCATIONS.load(Ordering::SeqCst);
+        model.compute(system, &mut virial, neighbors).unwrap();
+        ALLOCATIONS.load(Ordering::SeqCst) - before
+    })
+}
+
 #[test]
 fn spme_reuses_owned_work_buffers_and_shared_models_keep_box_states_separate() {
     let pool = rayon::ThreadPoolBuilder::new()
@@ -56,13 +78,7 @@ fn spme_reuses_owned_work_buffers_and_shared_models_keep_box_states_separate() {
     let model = SpmeForceModel::new(0.8, 4.2, 6.4).unwrap();
     let mut s = system(9.0);
     let mut n = NeighborList::with_skin(4.2, 0.3);
-    let mut v = Virial::default();
-    pool.install(|| model.compute(&mut s, &mut v, &mut n).unwrap());
-    s.zero_forces();
-    v.w = 0.0;
-    let before = ALLOCATIONS.load(Ordering::SeqCst);
-    pool.install(|| model.compute(&mut s, &mut v, &mut n).unwrap());
-    let warm = ALLOCATIONS.load(Ordering::SeqCst) - before;
+    let warm = warm_allocations(&pool, &model, &mut s, &mut n);
     eprintln!("SPME warm compute allocations={warm}");
     assert_eq!(warm,0,"stable mesh/box single-thread SPME must reuse grid, plans, FFT scratch and influence factors");
 
@@ -73,21 +89,7 @@ fn spme_reuses_owned_work_buffers_and_shared_models_keep_box_states_separate() {
     let parallel_model = SpmeForceModel::new(0.8, 4.2, 6.4).unwrap();
     let mut large = system(20.0);
     let mut large_n = NeighborList::with_skin(4.2, 0.3);
-    let mut large_v = Virial::default();
-    pool4.install(|| {
-        parallel_model
-            .compute(&mut large, &mut large_v, &mut large_n)
-            .unwrap()
-    });
-    large.zero_forces();
-    large_v.w = 0.0;
-    let before = ALLOCATIONS.load(Ordering::SeqCst);
-    pool4.install(|| {
-        parallel_model
-            .compute(&mut large, &mut large_v, &mut large_n)
-            .unwrap()
-    });
-    let parallel_allocations = ALLOCATIONS.load(Ordering::SeqCst) - before;
+    let parallel_allocations = warm_allocations(&pool4, &parallel_model, &mut large, &mut large_n);
     eprintln!("SPME warm parallel compute allocations={parallel_allocations}");
     assert_eq!(
         parallel_allocations, 0,

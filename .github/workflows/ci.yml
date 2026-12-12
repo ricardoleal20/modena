@@ -122,10 +122,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Test (gpu feature; skips without adapter)
-        # The wgpu backend compiles everywhere; on a headless CI runner there is
-        # no GPU adapter, so the test self-skips. Run it to confirm the build +
-        # graceful skip path.
-        run: cargo test --locked -p modena-core --features gpu --test gpu_pair -- --nocapture
+        shell: bash
+        run: |
+          cargo test --locked -p modena-core --features gpu --test gpu_pair --test gpu_resident -- --nocapture 2>&1 | tee "$RUNNER_TEMP/gpu.log"
+          if grep -q 'no GPU adapter available' "$RUNNER_TEMP/gpu.log"; then
+            echo '::notice::GPU tests skipped device checks without an adapter. Run gpu_resident with MODENA_REQUIRE_GPU=1 on hardware for release evidence.'
+          fi
 
   test:
     name: Build & test (${{ matrix.os }})
@@ -142,6 +144,13 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: Install pinned ASE reference in an isolated environment
+        run: |
+          python -m venv "$RUNNER_TEMP/modena-ase"
+          ase_python="$RUNNER_TEMP/modena-ase/bin/python"
+          "$ase_python" -m pip install 'ase==3.29.0' 'numpy==2.5.4'
+          "$ase_python" -c 'import ase, numpy; print("ASE", ase.__version__, "NumPy", numpy.__version__)'
+          echo "MODENA_ASE_PYTHON=$ase_python" >> "$GITHUB_ENV"
       - name: Build
         run: cargo build --locked --workspace --verbose --release
       - name: Test
@@ -149,6 +158,10 @@ jobs:
         env:
           RAYON_NUM_THREADS: "1"
         run: cargo test --locked --workspace --verbose
+      - name: Verify ASE worker and periodic graph against installed ASE
+        run: |
+          "$MODENA_ASE_PYTHON" crates/modena-core/tests/test_ase_emt_worker.py -v
+          cargo test --locked -p modena-core --test periodic_graph_official -- --ignored official_ase_
       - name: Build and freeze layout-step contract example
         run: |
           cargo build --locked --release -p modena-bench --example layout_step --message-format=json > "$RUNNER_TEMP/b03-layout-step-build.jsonl"
@@ -193,7 +206,7 @@ jobs:
           B03_LAYOUT_STEP_BINARY: ${{ runner.temp }}/b03-layout-step-contract/layout_step
           B03_LAYOUT_STEP_PROVENANCE: ${{ runner.temp }}/b03-layout-step-contract/provenance.json
         run: |
-          python -m unittest discover -s python/modena/tests -v
+          "$MODENA_ASE_PYTHON" -m unittest discover -s python/modena/tests -v
           python -m unittest discover -s bench/tests -v
       - name: B07 source-only adapter and evidence controls
         run: sh bench/b07_validation/launch.sh "$(command -v python)" -m unittest discover -s bench -p 'test_b07_*.py' -v

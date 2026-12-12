@@ -1206,10 +1206,12 @@ mod tests {
         for i in 0..n {
             let ri = sys.pos(i);
             for j in (i + 1)..n {
-                if excl.contains(&(i as u32, j as u32)) || excl.contains(&(j as u32, i as u32)) {
-                    continue;
-                }
-                if box_size.min_image(ri - sys.pos(j)).norm2() < lc2 {
+                // Keep the brute-force oracle independent. Only in-range pairs
+                // need the linear exclusion scan, which dominates debug CI runs.
+                if box_size.min_image(ri - sys.pos(j)).norm2() < lc2
+                    && !excl.contains(&(i as u32, j as u32))
+                    && !excl.contains(&(j as u32, i as u32))
+                {
                     naive.push((i, j));
                 }
             }

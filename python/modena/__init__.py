@@ -7,4 +7,4 @@ from .config import (Config, Fcc, Xyz, Water, RockSalt, RandomAlloy,
     PairException, Topology, Constraint, Constraints, MonteCarlo,
     MolecularMonteCarlo, BerendsenBarostat)
 from .run import RunResult, check, run, provider_info
-__version__ = "0.1.1"
+__version__ = "0.2.0"

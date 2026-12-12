@@ -19,9 +19,9 @@ inspect XYZ trajectories and CSV thermodynamic logs. Use the Rust library to
 extend the engine, Python to configure runs, or MCP to expose tools to a local
 client.
 
-> **Early development · v0.1.1.** APIs and input formats may change. Numerical
-> checks cover selected models and workflows; they do not establish converged
-> liquid properties or general agreement with a reference engine.
+> **Early development · v0.2.0.** Before continuing an older simulation, see
+> the [pressure and checkpoint migration notes](docs/releases/v0.2.0.md#upgrading-from-011).
+> Numerical checks cover selected models and workflows. Liquid density remains inconclusive.
 > Read the [validation scope and known limitations](docs/VALIDATED_SCOPE.md)
 > before interpreting results.
 
@@ -87,21 +87,24 @@ Keep running example commands from the repository root so the input paths resolv
 | Molecular interactions | Bond, angle, and dihedral terms; topology weights and exceptions; typed XYZ input |
 | Time integration & ensembles | Velocity-Verlet NVE; Langevin BAOAB, stochastic velocity rescaling, and Nosé–Hoover chains for NVT |
 | Electrostatics | Direct Ewald and orthorhombic SPME |
-| Constraints & pressure | SHAKE/RATTLE, rigid-water projection, and unconstrained isotropic Monte Carlo NPT |
-| Run workflows | TOML configuration, reduced/real unit I/O, XYZ trajectories, CSV logs, and restart checkpoints |
+| Constraints & pressure | SHAKE/RATTLE, rigid-water projection, isotropic Monte Carlo NPT for unconstrained atoms or native rigid water, and diagnostic pressure tensors |
+| Run workflows | TOML configuration, reduced/real unit I/O, XYZ trajectories, CSV logs, optional pressure JSONL, and v3 checkpoints |
 
-Constrained pressure is diagnostic; constrained NPT and full anisotropic
-coupling are rejected. Water and chemical examples demonstrate workflows,
-with material-property validation still incomplete. Optional MPI and GPU
-backends are experimental library code with separate examples; enabling their
-Cargo features does not select them in the ordinary TOML runner.
-See [method coverage and limitations](docs/VALIDATED_SCOPE.md) for the details.
+For native rigid water, use `molecular_monte_carlo` with Langevin BAOAB in an
+orthorhombic cell. Other constrained NPT and anisotropic coupling remain unsupported.
+Set `pressure_jsonl` under `[run]` for [diagnostic pressure observations](docs/releases/b07-pressure-api.md).
+The legacy CSV pressure excludes constraint impulses.
+
+CPU/Rayon is the default. The experimental [resident GPU mode](crates/modena-cli/README.md#resident-gpu-velocity-verlet)
+requires the `gpu` feature and `modena run --resident-gpu` for supported
+Lennard-Jones NVE inputs. The [MPI library](crates/modena-core/README.md)
+supports rank-local pair NVE. See [method coverage and limitations](docs/VALIDATED_SCOPE.md).
 
 The [ASE EMT guide](docs/B01_EXTERNAL_PROVIDER.md) gives optional installation,
-exact-pin discovery and a short Cu input. Each evaluation starts a fresh Python
-process. [Executed reference checks](docs/B01_VERIFICATION.md) establish direct
-EMT snapshot/derivative parity and transport, with no material-validation or
-throughput claim; the default build needs no Python/ASE.
+exact-pin discovery and a short Cu input. The default starts a Python process
+per evaluation. Select `transport = "persistent"` under `[model]` to reuse a
+worker. [Reference checks](docs/B09_VERIFICATION.md) cover both transports.
+The default native build needs no Python or ASE.
 
 ### Pick an example
 
@@ -113,6 +116,7 @@ throughput claim; the default build needs no Python/ASE.
 | Charged particles | [Ionic SPME input](examples/chemical/ionic_spme.toml) |
 | Isotropic pressure coupling | [Monte Carlo NPT input](examples/chemical/mc_npt.toml) |
 | Fixed-volume water | [Water NVT input](examples/chemical/water_nvt.toml) |
+| Rigid water with molecular volume moves | [Water NPT input](examples/chemical/water_npt.toml) |
 
 These short examples are starting points for exploring the code, not validated
 material parameter sets or equilibrium production studies.
@@ -139,7 +143,7 @@ The MCP server runs locally with your filesystem permissions; read the
 | Adding a potential or wiring a new input | [Extending the engine](docs/EXTENDING.md) |
 | Units and normalization | [Unit conventions](docs/scientific-hardening/UNITS.md) |
 | Numerical checks and reproduction | [Scientific results](docs/scientific-hardening/RESULTS.md) · [Verification guide](docs/scientific-hardening/VERIFY.md) |
-| Release history | [Changelog](CHANGELOG.md) · [v0.1.1 release notes](docs/releases/v0.1.1.md) |
+| Release history | [Changelog](CHANGELOG.md) · [v0.2.0 release notes](docs/releases/v0.2.0.md) |
 | Project internals and direction | [Architecture](ARCHITECTURE.md) · [Roadmap](ROADMAP.md) |
 | Icons, banner, and visual identity | [Brand assets](assets/brand/README.md) · [Design system](DESIGN.md) |
 
@@ -159,7 +163,7 @@ and focused code changes are welcome.
 3. Make a focused change and run the relevant checks:
 
 ```bash
-cargo test --locked --workspace
+RAYON_NUM_THREADS=1 cargo test --locked --workspace
 cargo fmt --all -- --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 ```

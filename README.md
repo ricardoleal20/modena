@@ -9,6 +9,7 @@ engine for configuring, running, and inspecting classical atomistic simulations.
 [![Rust: 1.90+](https://img.shields.io/badge/Rust-1.90%2B-10262B?logo=rust&logoColor=white)](Cargo.toml)
 [![Status: Early development](https://img.shields.io/badge/Status-Early_development-087F78)](docs/VALIDATED_SCOPE.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-087F78.svg)](LICENSE)
+[![DOI for MODENA v0.2.0](https://zenodo.org/badge/DOI/10.5281/zenodo.25116056.svg)](https://doi.org/10.5281/zenodo.25116056)
 
 [Quickstart](#build-and-run) · [Capabilities](#what-you-can-explore) ·
 [Python & MCP](#choose-your-interface) · [Documentation](#documentation) ·
@@ -179,5 +180,12 @@ Need help? See [support](SUPPORT.md). For repository practices, see
 ## License and citation
 
 MODENA is available under the [MIT license](LICENSE).
-If you use it in research, cite [CITATION.cff](CITATION.cff) and include the
-version or commit used in your work.
+If you use MODENA in research, cite the version or commit you used.
+GitHub's **Cite this repository** option reads [CITATION.cff](CITATION.cff).
+
+> MODENA contributors (2026). *MODENA: Molecular Dynamics Engine for Numerical
+> Atomistics* (v0.2.0) [Software]. Zenodo.
+> [https://doi.org/10.5281/zenodo.25116056](https://doi.org/10.5281/zenodo.25116056)
+
+To cite the project across all versions, use the
+[project DOI](https://doi.org/10.5281/zenodo.25116055).

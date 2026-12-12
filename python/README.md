@@ -120,12 +120,21 @@ not certify accuracy or sampling. Older CLIs remain supported with a legacy
 verdict and `energy_diagnostics=None`. See the repository's
 [B06 diagnostic contract](https://github.com/ricardoleal20/modena/blob/main/docs/B06_ENERGY_DIAGNOSTICS.md).
 
-Input, trajectory, and checkpoint paths resolve relative to the current
+Input, trajectory, pressure, and checkpoint paths resolve relative to the current
 directory, or to `base_dir=` when supplied to `check()` or `run()`. The wrapper
 collects thermodynamic data through a temporary CSV and leaves a configured
-`run.log_file` unchanged. Explicit trajectory or checkpoint outputs can still
+`run.log_file` unchanged. Explicit trajectory, pressure or checkpoint outputs can still
 write files. Both operations raise `RuntimeError` when the CLI reports failure;
 `check()` has a 120-second subprocess timeout and `run()` has a one-hour timeout.
+
+With the matching CLI, set `Run(pressure_jsonl="pressure.jsonl")` to write
+[diagnostic pressure observations](https://github.com/ricardoleal20/modena/blob/main/docs/releases/b07-pressure-api.md)
+to a file distinct from the log, trajectory and checkpoint paths. The wrapper
+rejects a pressure path that aliases the configured log, including a hard link.
+The CSV scalar excludes constraint impulses. For native
+rigid water with Langevin BAOAB, `MolecularMonteCarlo` selects the isotropic
+barostat used in the [water NPT example](https://github.com/ricardoleal20/modena/blob/main/examples/chemical/water_npt.toml).
+Match its target temperature to the thermostat's positive target.
 
 The optional `mcp` extra declares an MCP client dependency. The public
 `check()` and `run()` functions use the CLI subprocess; the extra does not

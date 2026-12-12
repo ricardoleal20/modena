@@ -7,6 +7,7 @@ The renderer must produce input the Rust validator accepts (check rc=0) and
 from __future__ import annotations
 
 import csv
+import json
 import subprocess
 import sys
 import tempfile
@@ -64,6 +65,40 @@ def test_run_nve_and_parse():
 class ParityTests(unittest.TestCase):
     test_render_argon_style = staticmethod(test_render_argon_style)
     test_run_nve_and_parse = staticmethod(test_run_nve_and_parse)
+
+    def test_pressure_output_survives_temporary_input_cleanup(self):
+        cfg = Config(
+            Fcc(2.4, [1, 1, 1]), LennardJones(2.5, 1.0, 1.0),
+            VelocityVerlet(0.001), Run(steps=4, log_every=2),
+        )
+        self.assertNotIn("pressure_jsonl", cfg.to_toml())
+        cfg.run.pressure_jsonl = "reports/pressure.jsonl"
+        with tempfile.TemporaryDirectory() as td:
+            output = Path(td) / cfg.run.pressure_jsonl
+            check(cfg, BINARY, base_dir=Path(td))
+            self.assertFalse(output.exists())
+            run(cfg, BINARY, base_dir=Path(td))
+            self.assertTrue(output.is_file())
+            rows = [json.loads(line) for line in output.read_text().splitlines()]
+            self.assertEqual([r["step"] for r in rows], [0, 2, 4])
+            self.assertIsNone(rows[0]["interval"])
+            self.assertIsInstance(rows[-1]["endpoint"], dict)
+            self.assertIsInstance(rows[-1]["interval"], dict)
+            self.assertEqual(cfg.run.pressure_jsonl, "reports/pressure.jsonl")
+
+    def test_pressure_must_not_overwrite_user_log_via_hard_link(self):
+        cfg = Config(
+            Fcc(2.4, [1, 1, 1]), LennardJones(2.5, 1.0, 1.0),
+            VelocityVerlet(0.001), Run(steps=2, log_file="thermo.csv"),
+        )
+        cfg.run.pressure_jsonl = "pressure.jsonl"
+        with tempfile.TemporaryDirectory() as td:
+            log = Path(td) / cfg.run.log_file
+            log.write_text("preserve")
+            (Path(td) / cfg.run.pressure_jsonl).hardlink_to(log)
+            with self.assertRaisesRegex(ValueError, "pressure_jsonl"):
+                run(cfg, BINARY, base_dir=Path(td))
+            self.assertEqual(log.read_text(), "preserve")
 
     def test_selected_energy_thresholds_reach_the_runner(self):
         cfg = Config(

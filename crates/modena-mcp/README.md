@@ -25,10 +25,24 @@ Anomaly findings retain failures that occur between logged samples. Ordinary
 sample means have no burn-in or autocorrelation correction. See the
 [B06 diagnostic contract](https://github.com/ricardoleal20/modena/blob/main/docs/B06_ENERGY_DIAGNOSTICS.md).
 
+For [native rigid water](https://github.com/ricardoleal20/modena/blob/main/examples/chemical/water_npt.toml),
+use `molecular_monte_carlo` with Langevin BAOAB, positive friction and identical
+target temperatures. Omit explicit topology and additional bond constraints.
+Pressure remains diagnostic. Set `run.pressure_jsonl` to write endpoint and
+interval observations separately from the scalar thermo stream. Relative paths
+resolve against the server working directory. Both `run_probe` and `run_async`
+write configured outputs, so give each run distinct filenames. Sweeps suppress
+all file outputs. The runner writes v3 checkpoints with pressure history.
+See the [continuation and pressure guide](https://github.com/ricardoleal20/modena/blob/main/docs/releases/b07-pressure-api.md)
+for legacy checkpoint compatibility.
+
 The model schema and `list_potentials` include optional `ase_emt` alongside
 native models. `get_capabilities` declares its real-unit fixed-cell unconstrained
 NVE/NVT total-model scope, explicit standard-metal Z/masses, provider-managed
-neighbors and one-shot Python startup latency. The local Python runtime needs
+neighbors and transport options. The default `one_shot` starts Python for each
+evaluation. Opt in to `transport="persistent"` to reuse one Python process and
+calculator for the provider lifetime. A session failure ends the run.
+The local Python runtime needs
 `ase>=3.26,<4`; native workflows do not require it. Discover installed pins with
 `modena provider-info --python /path/to/venv/bin/python`, then supply the exact
 `ase_version`, `model_sha256`, per-atom `atomic_numbers` and

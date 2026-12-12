@@ -57,7 +57,7 @@ pub fn tool_list() -> Vec<Tool> {
         },
         Tool {
             name: "run_probe",
-            description: "Run a short synchronous simulation (steps clamped to max_steps, default 500). Returns final thermo in advertised units, ensemble/DOF/pressure metadata and conservation in reduced units. Use for complete setup checks.",
+            description: "Run a short synchronous simulation (steps clamped to max_steps, default 500). Honors configured output files, including run.pressure_jsonl. Returns final thermo in advertised units, ensemble/DOF/pressure metadata and conservation in reduced units.",
             input_schema: schema!({
                 "type": "object",
                 "properties": {
@@ -71,7 +71,7 @@ pub fn tool_list() -> Vec<Tool> {
         },
         Tool {
             name: "run_async",
-            description: "Launch a streaming simulation on a background thread. Returns a run_id immediately. Poll with get_run_status; cancel with cancel_run. Optional ASE EMT starts one Python process per evaluation; cancellation waits up to its configured evaluation timeout plus step completion.",
+            description: "Launch a simulation on a background thread and return a run_id. Poll get_run_status or call cancel_run. Use distinct output files for concurrent runs. ASE EMT starts one Python process per evaluation by default or reuses a process with persistent transport.",
             input_schema: schema!({
                 "type": "object",
                 "properties": {
@@ -109,7 +109,7 @@ pub fn tool_list() -> Vec<Tool> {
         },
         Tool {
             name: "cancel_run",
-            description: "Request a clean stop for a run. It transitions to 'cancelled' within one integration step.",
+            description: "Request a clean stop at a setup or integration step boundary. An in-flight ASE EMT call may take up to its configured timeout before the step can finish.",
             input_schema: schema!({
                 "type": "object",
                 "properties": {
@@ -121,7 +121,7 @@ pub fn tool_list() -> Vec<Tool> {
         },
         Tool {
             name: "launch_sweep",
-            description: "Launch one async run per value of a swept parameter, all from a base config. Returns a sweep_id and the per-value run_ids. The pool cap limits the number of concurrent runs.",
+            description: "Launch one async run per parameter value, subject to pool capacity. Sweeps disable log, trajectory, pressure and checkpoint outputs. Returns a sweep_id and the per-value run_ids.",
             input_schema: schema!({
                 "type": "object",
                 "properties": {

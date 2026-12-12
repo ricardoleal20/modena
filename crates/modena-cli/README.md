@@ -28,6 +28,13 @@ whole report and a separate `run metadata = {JSON}` line (core ensemble, DOF,
 pressure convention and optional provider identity). The energy diagnostics line
 retains its existing format. See the [B06 metric definitions](https://github.com/ricardoleal20/modena/blob/main/docs/B06_ENERGY_DIAGNOSTICS.md).
 
+For rigid-water NPT, try `modena run -i examples/chemical/water_npt.toml`.
+Set `pressure_jsonl = "results/pressure.jsonl"` under `[run]` to record
+diagnostic pressure tensors at the thermo cadence. Choose a separate output
+path. The [migration guide](https://github.com/ricardoleal20/modena/blob/main/docs/releases/b07-pressure-api.md)
+explains how this differs from the scalar CSV pressure and how v3 checkpoints
+preserve pressure history.
+
 ## Resident GPU velocity Verlet
 
 Build with the optional GPU backend and request resident integration explicitly.
@@ -121,9 +128,10 @@ This first provider supports seven standard metals (Al, Ni, Cu, Pd, Ag, Pt, Au),
 fully periodic fixed-cell unconstrained NVE/NVT and total energy/forces/stress.
 PBC is exactly `[true,true,true]`; only `asap_cutoff=false` is supported.
 Charges, topology/electrostatics additions, constraints and barostats are rejected.
-The provider manages neighbors and starts a fresh Python process for every
-snapshot; this is a parity workflow with startup latency, not a throughput or
-material-validation claim. `timeout_ms` defaults to 30000 per evaluation.
+The provider manages neighbors. By default it starts a fresh Python process
+for each snapshot. Set `transport="persistent"` in `[model]` to reuse the
+process and calculator across evaluations. Both transports use the same
+checkpoint identity. `timeout_ms` defaults to 30000 per evaluation.
 Human run output names the installed provider/version; `--diagnostics-json`
 includes its full core identity in metadata. Native runs need no Python/ASE.
 

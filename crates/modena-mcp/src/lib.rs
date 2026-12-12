@@ -491,7 +491,7 @@ impl RunManager {
         if config.run.steps > cap {
             config.run.steps = cap;
         }
-        // Probes are hermetic: no on-disk trajectory/log unless the caller set one.
+        // Probes honor explicit output paths. Sweeps disable them before launch.
         let mut sim = Simulation::from_config(&config, &self.work_dir)
             .map_err(|e| McpError::Simulation(e.to_string()))?;
         let RunSummary {
@@ -1253,8 +1253,32 @@ pub fn capabilities() -> serde_json::Value {
             "cost_estimate":"unsupported", "material_validation":false,
             "identity":"core RunMetadata.provider in run_probe and live/final get_run_status; CLI provider-info discovers installed pins"
         }],
-        "supported": ["shifted-force pair potentials and reduced-unit tables", "typed XYZ numeric model types, masses and charges", "shortest bond graph 1-2/1-3/1-4 LJ/Coulomb scales with explicit precedence", "Ewald/SPME periodic ions", "fixed-volume constrained molecules and rigid water", "CSVR/Langevin/NHC NVT", "unconstrained isotropic MC NPT with matching canonical thermal control", "identity-checked v2 continuation and explicit state_only import"],
-        "limitations": ["constraint pressure omits validated impulse stress and is diagnostic", "constrained or anisotropic NPT and legacy piston rejected", "Berendsen is equilibration only", "GPU/MPI library backends are not production config engines", "no electronic-structure or reactive models; optional EMT scope is limited to standard metals and is not material validation", "transition finite-difference heuristic includes equilibration and is not proof of a phase transition"],
+        "supported": [
+            "shifted-force pair potentials and reduced-unit tables",
+            "typed XYZ numeric model types, masses and charges",
+            "shortest bond graph 1-2/1-3/1-4 LJ/Coulomb scales with explicit precedence",
+            "Ewald/SPME periodic ions",
+            "fixed-volume constrained molecules and rigid water",
+            "CSVR/Langevin/NHC NVT",
+            "unconstrained isotropic MC NPT with matching canonical thermal control",
+            "molecular_monte_carlo NPT for native rigid water with matching Langevin BAOAB temperature and positive gamma",
+            "diagnostic endpoint and interval tensor pressure via run.pressure_jsonl",
+            "identity-checked v3 continuation and explicit state_only import"
+        ],
+        "checkpoints": {
+            "write_version": 3,
+            "read_versions": [1, 2, 3],
+            "continuation": "Requires compatible physical identity and saved controller state. Legacy files lack tensor history. Use state_only to begin a new protocol."
+        },
+        "limitations": [
+            "tensor pressure is diagnostic and legacy thermo pressure omits constraint impulses",
+            "constrained NPT requires native rigid water without explicit topology or extra bond constraints",
+            "anisotropic coupling and the legacy piston are unsupported",
+            "Berendsen is equilibration only",
+            "MCP simulations use CPU/Rayon even when GPU or MPI features are built",
+            "no electronic-structure or reactive models; optional EMT scope is limited to standard metals and is not material validation",
+            "transition finite-difference heuristic includes equilibration and is not proof of a phase transition"
+        ],
         "units": {"real":"Angstrom, ps, amu, e, kcal/mol, K, atm", "reduced_charge":"q*=q_e sqrt(332.06371/(sigma_Angstrom epsilon_kcal/mol))", "typed_xyz_reference_mass":"1 amu; global XYZ mass/charge overrides require plain XYZ", "thermo":"already converted runner output", "conservation":"internal reduced energy", "checkpoint":"internal reduced mechanics"},
         "sweeps": {"initial_temperature":"initial draw only; does not change canonical target", "langevin_target_temperature":"Langevin only; rejects MC coupling", "thermostat_target_temperature":"CSVR/Berendsen thermostat only; rejects MC coupling; NHC target sweep not implemented", "density":"FCC only"}
     })

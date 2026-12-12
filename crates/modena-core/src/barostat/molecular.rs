@@ -347,11 +347,11 @@ mod tests {
                     let mut observed_center = 0.;
                     let mut expected_center = 0.;
                     let anchor = trial.pos(first).0[axis];
-                    for i in first..first + 3 {
+                    for (i, position) in WHOLE.iter().enumerate().skip(first).take(3) {
                         let offset = closest_axis(trial.pos(i).0[axis] - anchor, length);
                         let mass = system.masses[i];
                         observed_center += mass * (anchor + offset) / total_mass;
-                        expected_center += mass * WHOLE[i][axis] / total_mass;
+                        expected_center += mass * position[axis] / total_mass;
                     }
                     let expected = expected_center.rem_euclid(old_length) * scale;
                     assert!(closest_axis(observed_center - expected, length).abs() < 1e-12);

@@ -159,6 +159,7 @@ class Run:
     restart_file: Optional[str] = None
     restart_every: int = 500
     energy_error_thresholds: Optional[dict[str, float]] = None
+    pressure_jsonl: Optional[str] = None
 
 
 @dataclass

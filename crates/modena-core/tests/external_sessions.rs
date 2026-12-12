@@ -20,8 +20,7 @@ fn fixture(body: &str) -> (tempfile::TempDir, String) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("python");
     let script = format!(
-        r##"#!/usr/bin/env python3
-import sys,json,time,os,struct
+        r##"import sys,json,time,os,struct
 from pathlib import Path
 root=Path(__file__).parent
 with (root/'starts').open('a') as f:f.write(str(os.getpid())+'\n')
@@ -45,8 +44,12 @@ while True:
         "a".repeat(64),
         body
     );
-    std::fs::write(&path, script).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(dir.path().join("worker.py"), script).unwrap();
+    std::os::unix::fs::symlink(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/ase_fixture.sh"),
+        &path,
+    )
+    .unwrap();
     (dir, path.to_string_lossy().into_owned())
 }
 fn model(python: &str) -> AseEmtForceModel {
@@ -62,10 +65,31 @@ fn assert_reaped(dir: &std::path::Path) {
     assert!(!output.status.success(), "provider child survived cleanup");
 }
 
-fn append_after_reply(python: &str, code: &str) {
-    let mut script = std::fs::read_to_string(python).unwrap();
+fn append_after_reply(dir: &tempfile::TempDir, code: &str) {
+    let source = dir.path().join("worker.py");
+    let mut script = std::fs::read_to_string(&source).unwrap();
     script.push_str(code);
-    std::fs::write(python, script).unwrap();
+    std::fs::write(source, script).unwrap();
+}
+
+#[test]
+fn persistent_fixture_can_start_with_a_writer_still_open() {
+    let (dir, python) = fixture("pass");
+    // A concurrent fork can retain a writer until exec. On Linux, attempting
+    // to execute that same file can fail with ETXTBSY. Exercise the worker
+    // as ordinary, non-executable Python source on every Unix platform.
+    let source = dir.path().join("worker.py");
+    let writer = std::fs::OpenOptions::new()
+        .write(true)
+        .open(source)
+        .unwrap();
+    writer
+        .set_permissions(std::fs::Permissions::from_mode(0o600))
+        .unwrap();
+    let m = model(&python);
+    assert_eq!(m.evaluate(&system()).unwrap().energy_ev, 2.0);
+    drop(m);
+    assert_reaped(dir.path());
 }
 
 #[test]
@@ -83,7 +107,8 @@ fn persistent_future_reply_fixture_is_safe_with_delayed_marker() {
 fn assert_rejects_future_replies(marker_delay_ms: u64) {
     for after_id in [1, 2] {
         let (dir, python) = fixture("pass");
-        let script = std::fs::read_to_string(&python).unwrap().replace(
+        let source = dir.path().join("worker.py");
+        let script = std::fs::read_to_string(&source).unwrap().replace(
             "from pathlib import Path",
             &format!(
                 r#"from pathlib import Path
@@ -94,9 +119,9 @@ def delayed_touch(self,*args,**kwargs):
 Path.touch=delayed_touch"#
             ),
         );
-        std::fs::write(&python, script).unwrap();
+        std::fs::write(source, script).unwrap();
         append_after_reply(
-            &python,
+            &dir,
             &format!(
                 r#" if frame['request_id']=={after_id}:
   while not (root/'send-forged').exists():time.sleep(0.005)
@@ -146,7 +171,7 @@ fn persistent_reaps_idle_failures_without_another_request_or_drop() {
     ] {
         let (dir, python) = fixture("pass");
         append_after_reply(
-            &python,
+            &dir,
             &format!(" while not (root/'fail-idle').exists():time.sleep(0.005)\n {failure}\n while True:time.sleep(0.005)\n"),
         );
         let m = model(&python);
@@ -260,13 +285,14 @@ fn persistent_deadline_includes_writes_to_a_nonreading_worker() {
     // Worker completes handshake, then never drains stdin. A large snapshot
     // exceeds pipe capacity so a blocking write would defeat the deadline.
     let (dir, python) = fixture("pass");
-    let script = std::fs::read_to_string(&python).unwrap();
+    let source = dir.path().join("worker.py");
+    let script = std::fs::read_to_string(&source).unwrap();
     // Insert the stall after the first complete reply.
     let script = script.replace(
         "'response':response})",
         "'response':response})\n time.sleep(20)",
     );
-    std::fs::write(&python, script).unwrap();
+    std::fs::write(source, script).unwrap();
     let mut cfg = config(&python);
     cfg.atomic_numbers = vec![29; 20000];
     let m = AseEmtForceModel::new(cfg, UnitFactors::new(1.0, 1.0, 1.0)).unwrap();
@@ -289,11 +315,12 @@ fn persistent_bad_handshake_and_pin_mismatch_reap_the_child() {
         "frame['request_id']=0",
     ] {
         let (dir, python) = fixture("pass");
-        let script = std::fs::read_to_string(&python).unwrap().replace(
+        let source = dir.path().join("worker.py");
+        let script = std::fs::read_to_string(&source).unwrap().replace(
             " if request['action']=='evaluate':",
             &format!(" {mutation}\n if request['action']=='evaluate':"),
         );
-        std::fs::write(&python, script).unwrap();
+        std::fs::write(source, script).unwrap();
         assert!(
             AseEmtForceModel::new(config(&python), UnitFactors::new(1.0, 1.0, 1.0)).is_err(),
             "{mutation}"

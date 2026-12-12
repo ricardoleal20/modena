@@ -49,16 +49,16 @@ The compiler-floor CI job builds the standalone validation harness as well as
 the root workspace. Python distribution jobs verify Python 3.11 and 3.12,
 including installation and import of the optional MCP tooling.
 
-Branch protection was also enabled for `main`: pull requests, an up-to-date
-branch, resolved conversations, and the eight existing CI checks are required;
-force pushes and branch deletion are blocked. Check names were taken from
-successful GitHub runs. The owner retains administrator bypass, and the rule
-does not require a second person's approval while the project has one maintainer.
-The required checks are format, Clippy, Linux tests, macOS tests, Rust 1.90,
-MPI, GPU, and benchmark compilation. Before adding community and Python
-distribution checks to the rule, confirm their actual names in successful
-hosted runs. Add review requirements when another maintainer can satisfy
-them. Invented check names can prevent every merge.
+Branch protection on `main` requires a current pull request branch, resolved
+conversations and eight CI checks. The active repository ruleset also requires
+one code owner approval and dismisses stale reviews after a push. Check the
+[current rules](https://github.com/ricardoleal20/modena/rules/22869153) and
+[`CODEOWNERS`](../.github/CODEOWNERS) before requesting a review.
+
+The required checks cover format, Clippy, Linux and macOS tests, Rust 1.90,
+MPI, GPU and benchmark compilation. When renaming a job, update the required
+check to match the exact name emitted by Actions. For MPI this is
+`MPI backend (2 and 4 ranks)`.
 
 ## Release checklist
 
@@ -71,22 +71,31 @@ them. Invented check names can prevent every merge.
 3. Confirm that `LICENSE`, each distributable Rust crate's `LICENSE`, and
    `python/LICENSE` are byte-identical. Preserve third-party notices if future
    contributions include third-party material.
-4. Run the baseline checks from the repository root:
+4. From the repository root, build and freeze the current `layout_step`
+   example with its source hashes as described in the
+   [B03 contract instructions](B03_PACKED_LAYOUT.md#required-actual-rust-executable-test).
+   Use a fresh directory for each build. Export both paths for the benchmark
+   tests, adjusting the directory below to match the frozen example. For ASE
+   checks use the pinned Python environment from CI and set
+   `MODENA_ASE_PYTHON` to its interpreter.
 
    ```sh
    cargo fmt --all -- --check
    cargo clippy --locked --workspace --all-targets -- -D warnings
-   cargo test --locked --workspace
+   RAYON_NUM_THREADS=1 cargo test --locked --workspace
    cargo build --locked --release --workspace
+   export MODENA_BINARY="$PWD/target/release/modena"
+   export B03_LAYOUT_STEP_BINARY="$PWD/target/b03-contract-example/layout_step"
+   export B03_LAYOUT_STEP_PROVENANCE="$PWD/target/b03-contract-example/provenance.json"
    python3 -m unittest discover -s python/modena/tests -v
    python3 -m unittest discover -s bench/tests -v
    cargo run --locked --release --bin modena -- check -i examples/argon_nve.toml
    ```
 
 5. Run the compiler-floor, GPU, MPI, and numerical smoke checks defined in
-   [CI](../.github/workflows/ci.yml). Confirm two real MPI ranks; a single-rank
-   skip does not establish MPI behavior. A successful GPU compile or adapter
-   skip is not evidence of hardware accuracy or speed.
+   [CI](../.github/workflows/ci.yml). Confirm two and four real MPI ranks.
+   On hardware, use `MODENA_REQUIRE_GPU=1` when running `gpu_resident` to fail
+   if no adapter is available. Record any skipped hardware or optional ASE tests.
 6. Build the Python sdist and wheel from `python/` with `python3 -m build` in an
    isolated environment containing the build frontend. Inspect both archives
    for `LICENSE` and metadata, install the wheel into a fresh environment,

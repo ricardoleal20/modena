@@ -63,6 +63,17 @@ def _resolve_paths(cfg: Config, base_dir: Optional[Path] = None) -> Config:
             value = getattr(obj, name, None)
             if value is not None:
                 setattr(obj, name, str((base / value).resolve()))
+    if cfg.run.pressure_jsonl is not None:
+        # Keep the original path components for the runner's file identity checks.
+        cfg.run.pressure_jsonl = os.path.join(base, cfg.run.pressure_jsonl)
+        if cfg.run.log_file is not None:
+            # run() redirects the CSV, so the core cannot check this pair itself.
+            try:
+                collision = os.path.samefile(cfg.run.pressure_jsonl, cfg.run.log_file)
+            except FileNotFoundError:
+                collision = Path(cfg.run.pressure_jsonl).resolve() == Path(cfg.run.log_file)
+            if collision:
+                raise ValueError("run.pressure_jsonl and run.log_file resolve to the same file")
     python = getattr(cfg.model, "python", None)
     if python is not None and ("/" in python or "\\" in python):
         # Preserve executable symlinks: resolving venv/bin/python to the base
@@ -107,7 +118,7 @@ def check(cfg: Config, binary: Optional[str] = None, *, base_dir: Optional[Path]
 def run(cfg: Config, binary: Optional[str] = None, *, base_dir: Optional[Path] = None) -> RunResult:
     """Run the simulation and return numeric thermo rows plus its verdict.
 
-    Source, trajectory, and checkpoint paths use `base_dir` (default: cwd).
+    Source, trajectory, pressure and checkpoint paths use `base_dir` (default: cwd).
     The thermo CSV is temporary; a configured `run.log_file` is left intact.
     `RunResult.toml` records the resolved input actually passed to the CLI.
     """

@@ -91,6 +91,59 @@ fn discovery_and_probe_surface_supported_domain() {
 }
 
 #[test]
+fn molecular_water_example_is_discoverable_and_runs_with_pressure_output() {
+    let mut cfg: Value =
+        toml::from_str(include_str!("../../../examples/chemical/water_npt.toml")).unwrap();
+    cfg["run"]["pressure_jsonl"] = json!("results/pressure.jsonl");
+    cfg["run"]["restart_file"] = json!("water.chk");
+    let tools = modena_mcp::tool_list();
+    for name in ["run_probe", "run_async"] {
+        let tool = tools.iter().find(|tool| tool.name == name).unwrap();
+        let properties = &tool.input_schema["definitions"]["config"]["properties"];
+        let molecular = properties["barostat"]["oneOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|b| b["properties"]["type"]["const"] == cfg["barostat"]["type"])
+            .expect("the water example's barostat must be discoverable");
+        for field in cfg["barostat"].as_object().unwrap().keys() {
+            assert!(molecular["properties"].get(field).is_some(), "{field}");
+        }
+        assert_eq!(
+            properties["run"]["properties"]["pressure_jsonl"]["type"],
+            "string"
+        );
+    }
+
+    let dir = std::env::temp_dir().join(format!("modena_mcp_pressure_{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let mgr = RunManager::new(1, dir.clone());
+    let probe = call_tool("run_probe", &json!({"config":cfg,"max_steps":2}), &mgr).unwrap();
+    assert_eq!(probe["metadata"]["ensemble"], "canonical_npt");
+    let pressure = dir.join("results/pressure.jsonl");
+    let output = std::fs::read_to_string(&pressure).unwrap();
+    let rows: Vec<Value> = output
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[2]["step"], 2);
+    assert!(rows[2]["endpoint"].is_object());
+
+    cfg["run"]["log_file"] = cfg["run"]["pressure_jsonl"].clone();
+    assert!(call_tool("run_probe", &json!({"config":cfg,"max_steps":2}), &mgr).is_err());
+    assert_eq!(std::fs::read_to_string(&pressure).unwrap(), output);
+    let checkpoint = std::fs::read_to_string(dir.join("water.chk")).unwrap();
+    std::fs::remove_dir_all(dir).unwrap();
+    let caps = call_tool("get_capabilities", &json!({}), &mgr).unwrap();
+    let version = caps["checkpoints"]["write_version"].as_u64().unwrap();
+    assert_eq!(
+        checkpoint.lines().next().unwrap(),
+        format!("MODENA_RESTART {version}")
+    );
+}
+
+#[test]
 fn energy_advisory_policy_round_trips_through_the_mcp_request() {
     let mgr = RunManager::default();
     let mut c = config();

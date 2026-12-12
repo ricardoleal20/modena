@@ -8,7 +8,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.90"
 authors = ["MODENA contributors"]
@@ -18,7 +18,7 @@ description = "A molecular dynamics engine in Rust, in early development."
 
 [workspace.dependencies]
 # Internal
-modena-core = { path = "crates/modena-core", version = "0.1.1" }
+modena-core = { path = "crates/modena-core", version = "0.2.0" }
 
 # External
 serde = { version = "1", features = ["derive"] }

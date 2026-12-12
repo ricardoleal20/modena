@@ -19,12 +19,15 @@ fn spec(python: &str) -> AseEmtSpec {
         transport: Default::default(),
     }
 }
+fn worker_source(dir: &tempfile::TempDir) -> std::path::PathBuf {
+    dir.path().join("worker.py")
+}
+
 fn fixture(evaluate: &str) -> (tempfile::TempDir, String) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("python");
     let script = format!(
-        r##"#!/usr/bin/env python3
-import sys,json,time
+        r##"import sys,json,time
 request=json.load(sys.stdin)
 identity={{"protocol":"modena-ase-emt-v1","provider":"ase_emt","model":"EMT","task":"energy_forces_stress","composition":"total","units":{{"positions":"angstrom","energy":"eV","forces":"eV/angstrom","stress":"eV/angstrom^3"}},"capabilities":["energy","forces","stress","full_pbc","provider_neighbors","conservative","total_momentum"],"ase_version":"3.29.0","numpy_version":"2.5.4","model_sha256":"{}","asap_cutoff":False}}
 if request['action']=='info':
@@ -35,8 +38,12 @@ else:
         "a".repeat(64),
         evaluate
     );
-    std::fs::write(&path, script).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(worker_source(&dir), script).unwrap();
+    std::os::unix::fs::symlink(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/tests/support/ase_fixture.sh"),
+        &path,
+    )
+    .unwrap();
     (dir, path.to_string_lossy().into_owned())
 }
 fn system() -> System {
@@ -47,6 +54,23 @@ fn system() -> System {
     s
 }
 const VALID: &str = "print(json.dumps({'protocol':'modena-ase-emt-v1','action':'evaluate','identity':identity,'evaluation':{'energy_ev':2.0,'forces_ev_per_angstrom':[[1.0,2.0,3.0]],'stress_ev_per_angstrom3':[[0.1,0.0,0.0],[0.0,0.2,0.0],[0.0,0.0,0.3]]}}))";
+#[test]
+fn one_shot_discovery_and_evaluation_allow_an_open_source_writer() {
+    let (dir, python) = fixture(VALID);
+    // Exercise both child launches while the mutable source has an open
+    // writer. Linux rejects exec of such a file with ETXTBSY. Also remove
+    // execute permission so direct execution fails on every Unix platform.
+    let writer = std::fs::OpenOptions::new()
+        .write(true)
+        .open(worker_source(&dir))
+        .unwrap();
+    writer
+        .set_permissions(std::fs::Permissions::from_mode(0o600))
+        .unwrap();
+    let model = AseEmtForceModel::new(spec(&python), UnitFactors::new(1., 1., 1.)).unwrap();
+    assert_eq!(model.evaluate(&system()).unwrap().energy_ev, 2.0);
+}
+
 #[test]
 fn rejects_unsupported_specs_before_launch() {
     for (field, value) in [
@@ -394,9 +418,9 @@ fn external_toml_runs_total_provider_and_reports_real_stress_metadata() {
     let counted = format!(
         "with open(__file__ + '.calls', 'a') as f: f.write('evaluate\\n')\n {RUNNER_VALID}"
     );
-    let (_dir, python) = fixture(&counted);
+    let (dir, python) = fixture(&counted);
     let calls = || {
-        std::fs::read_to_string(format!("{python}.calls"))
+        std::fs::read_to_string(dir.path().join("worker.py.calls"))
             .unwrap()
             .lines()
             .count()
@@ -487,7 +511,7 @@ fn provider_evaluation_error_emits_failed_at_unlogged_integration_step() {
     let (dir, python) = fixture(RUNNER_VALID);
     let mut sim = build_runner(&runner_toml(&python, &"a".repeat(64), "3.29.0"), dir.path());
     // A working real subprocess during setup becomes an actual child failure.
-    std::fs::write(&python, "#!/usr/bin/env python3\nimport sys\nsys.exit(7)\n").unwrap();
+    std::fs::write(worker_source(&dir), "import sys\nsys.exit(7)\n").unwrap();
     let mut events = Vec::new();
     let error = sim
         .run_streaming(None, |event| events.push(event.clone()))
@@ -527,7 +551,7 @@ fn external_checkpoint_checks_atomic_numbers_runtime_identity_and_transport_inde
     assert_eq!(restored.current_step(), 2);
     // Executable location and timeout have no physical meaning.
     let alternate = dir.path().join("alternate-python");
-    std::fs::copy(&python, &alternate).unwrap();
+    std::os::unix::fs::symlink(&python, &alternate).unwrap();
     let transport_only = resume
         .replace(&python, alternate.to_str().unwrap())
         .replace(
@@ -562,15 +586,16 @@ fn external_checkpoint_checks_atomic_numbers_runtime_identity_and_transport_inde
     }
     // A valid newly discovered runtime identity (same source/version pins,
     // different NumPy) must not restore old mechanics.
-    let script = std::fs::read_to_string(&python).unwrap();
-    std::fs::write(&python, script.replace("2.5.4", "2.5.5")).unwrap();
+    let source = worker_source(&dir);
+    let script = std::fs::read_to_string(&source).unwrap();
+    std::fs::write(&source, script.replace("2.5.4", "2.5.5")).unwrap();
     let c = InputConfig::from_str(&resume).unwrap();
     let error = Simulation::from_config_without_outputs(&c, dir.path())
         .err()
         .unwrap()
         .to_string();
     assert!(error.contains("physical identity"), "{error}");
-    std::fs::write(&python, script).unwrap();
+    std::fs::write(source, script).unwrap();
     // An external checkpoint cannot use the legacy native unspecified-Z default.
     cp.continuation.as_mut().unwrap().atomic_numbers.clear();
     restart::save(&path, &cp).unwrap();
@@ -724,9 +749,17 @@ fn failed_runner_is_terminal_and_preserves_good_checkpoint() {
     let checkpoint = dir.path().join("good.chk");
     sim.write_checkpoint(&checkpoint).unwrap();
     let good = std::fs::read(&checkpoint).unwrap();
-    let script = std::fs::read_to_string(&python).unwrap();
+    let source = worker_source(&dir);
+    let script = std::fs::read_to_string(&source).unwrap();
     let calls = dir.path().join("failed-calls");
-    std::fs::write(&python, format!("#!/usr/bin/env python3\nwith open({:?}, 'a') as f: f.write('call\\n')\nraise SystemExit(7)\n", calls.to_str().unwrap())).unwrap();
+    std::fs::write(
+        &source,
+        format!(
+            "with open({:?}, 'a') as f: f.write('call\\n')\nraise SystemExit(7)\n",
+            calls.to_str().unwrap()
+        ),
+    )
+    .unwrap();
     let mut events = Vec::new();
     assert!(sim.run_streaming(None, |e| events.push(e.clone())).is_err());
     assert!(matches!(
@@ -745,7 +778,7 @@ fn failed_runner_is_terminal_and_preserves_good_checkpoint() {
     assert_eq!(sim.system().positions, partial.positions);
     assert_eq!(sim.system().velocities, partial.velocities);
     assert_eq!(std::fs::read(&calls).unwrap(), invocations);
-    std::fs::write(&python, script).unwrap();
+    std::fs::write(source, script).unwrap();
     let resumed = build_runner(&format!("{text}\nrestore_file = \"good.chk\""), dir.path());
     assert_eq!(resumed.current_step(), 0);
     assert_eq!(
@@ -851,14 +884,15 @@ fn legacy_real_fixed_cell_signature_migrates_only_exact_old_pressure_factor() {
 
 fn synchronized_fixture() -> (tempfile::TempDir, String) {
     let (dir, python) = fixture(RUNNER_VALID);
-    let script = std::fs::read_to_string(&python).unwrap().replace("request=json.load(sys.stdin)", r#"request=json.load(sys.stdin)
+    let source = worker_source(&dir);
+    let script = std::fs::read_to_string(&source).unwrap().replace("request=json.load(sys.stdin)", r#"request=json.load(sys.stdin)
 from pathlib import Path
 root=Path(__file__).parent
 action=request['action']
 with (root/'invocations').open('a') as f: f.write(action+'\n')
 while (root/('block-'+action)).exists() and not (root/('release-'+action)).exists(): time.sleep(0.005)
 "#);
-    std::fs::write(&python, script).unwrap();
+    std::fs::write(source, script).unwrap();
     (dir, python)
 }
 fn wait_for_actions(dir: &std::path::Path, count: usize) {
@@ -964,8 +998,8 @@ fn trait_evaluation_retains_all_stress_components_and_requests_once_per_addition
         "[[1.0,0.4,0.5],[0.4,2.0,0.6],[0.5,0.6,3.0]]",
     );
     let (dir, p) = fixture(&body);
-    let path = std::path::Path::new(&p);
-    let script = std::fs::read_to_string(path).unwrap();
+    let path = worker_source(&dir);
+    let script = std::fs::read_to_string(&path).unwrap();
     let counter = dir.path().join("requests");
     std::fs::write(
         path,

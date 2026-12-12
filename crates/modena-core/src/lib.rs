@@ -5,8 +5,9 @@
 //! ensemble controls, and a TOML-driven runner with XYZ and CSV output.
 //!
 //! Numerical regression coverage applies to selected models and workflows.
-//! Constrained pressure remains diagnostic; constrained NPT and full anisotropic
-//! coupling are unsupported. See `docs/VALIDATED_SCOPE.md` in the repository for
+//! Pressure tensors are diagnostic. Constrained NPT is limited to native rigid
+//! water with molecular Monte Carlo and Langevin BAOAB. The runner rejects
+//! anisotropic coupling. See `docs/VALIDATED_SCOPE.md` in the repository for
 //! method coverage, units, continuation compatibility, and backend restrictions.
 
 #![allow(clippy::needless_doctest_main)]

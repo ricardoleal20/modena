@@ -580,17 +580,20 @@
                 "const": "monte_carlo"
               },
               "target_pressure": {
-                "type": "number"
+                "type": "number",
+                "exclusiveMinimum": 0
               },
               "target_temperature": {
-                "type": "number"
+                "type": "number",
+                "exclusiveMinimum": 0
               },
               "max_log_volume": {
-                "type": "number"
+                "type": "number",
+                "exclusiveMinimum": 0
               },
               "interval": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 1
               },
               "seed": {
                 "type": "integer",
@@ -602,6 +605,21 @@
               "target_pressure",
               "target_temperature"
             ],
+            "description": "Isotropic Monte Carlo NPT for unconstrained systems with matching canonical temperature control.",
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "description": "Isotropic molecular Monte Carlo NPT for native rigid water in real units. Use Langevin BAOAB with positive gamma and the same target_temperature. Omit explicit topology and additional bond constraints.",
+            "properties": {
+              "type": { "const": "molecular_monte_carlo" },
+              "target_pressure": { "type": "number", "exclusiveMinimum": 0 },
+              "target_temperature": { "type": "number", "exclusiveMinimum": 0 },
+              "max_log_volume": { "type": "number", "exclusiveMinimum": 0 },
+              "interval": { "type": "integer", "minimum": 1 },
+              "seed": { "type": "integer", "minimum": 0 }
+            },
+            "required": ["type", "target_pressure", "target_temperature"],
             "additionalProperties": false
           },
           {
@@ -893,6 +911,10 @@
           "log_file": {
             "type": "string"
           },
+          "pressure_jsonl": {
+            "type": "string",
+            "description": "Write diagnostic endpoint and interval pressure at initialization and every log_every steps. Use a path distinct from log, trajectory and checkpoint files. Sweeps suppress file output."
+          },
           "restart_file": {
             "type": "string"
           },
@@ -919,7 +941,7 @@
       "run"
     ],
     "additionalProperties": false,
-    "description": "Production CPU config. Paths relative to MCP work_dir; water requires real units; constrained pressure diagnostic; constrained/anisotropic NPT and piston rejected. MC requires matching positive canonical thermal target. Optional ase_emt requires real units, explicit mechanical masses and exact version/source-hash pins; fixed-cell unconstrained total model only."
+    "description": "CPU config. Relative paths use MCP work_dir. Water requires real units. Only native rigid water supports constrained NPT via molecular_monte_carlo with Langevin BAOAB. Pressure tensors are diagnostic. Anisotropic coupling and the legacy piston are unsupported. Optional ase_emt requires real units, explicit mechanical masses and exact version/source-hash pins for a fixed-cell unconstrained total model."
   },
   "structure": {
     "oneOf": [

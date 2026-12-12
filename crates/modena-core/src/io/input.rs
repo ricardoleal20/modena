@@ -660,11 +660,11 @@ pub struct RunSpec {
     pub pressure_jsonl: Option<String>,
     #[serde(default = "default_log_every")]
     pub log_every: usize,
-    /// Continue a v2 checkpoint, checking physical configuration and atom
-    /// identity and restoring all mechanical/RNG/extended state. Initial
-    /// velocities come from the checkpoint. Explicit state_only imports only
-    /// mechanics into a new protocol; legacy v1 requires that mode. Stored
-    /// values always use reduced units.
+    /// Continue a compatible v2 or v3 checkpoint, checking physical configuration
+    /// and atom identity and restoring mechanical, RNG and extended state.
+    /// Only v3 can also restore stored pressure history. Use `state_only` to
+    /// import mechanics into a new protocol. Legacy v1 requires that mode.
+    /// Stored values always use reduced units.
     #[serde(default)]
     pub restore_file: Option<String>,
     /// Full continuation is the default; state_only starts a new protocol.

@@ -12,16 +12,16 @@ window.createSurfaceWave = function createSurfaceWave(canvas) {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const stillPhase = .35;
   const bell = (x, spread) => Math.exp(-((x / spread) ** 2));
-  const bandCount = 44;
+  const bandCount = 28;
   const bandOffsets = Array.from({ length: bandCount + 1 }, (_, i) => -1.72 + 2.36 * i / bandCount);
   // Pigment and opacity across the face of the wave stay fixed in material coordinates.
   const pigments = bandOffsets.slice(1).map((to, i) => {
     const s = (bandOffsets[i] + to) / 2;
     const main = bell(s + .15, .43), tail = bell(s + .96, .39), lip = bell(s, .12);
-    const r = Math.round(62 + 29 * lip + 12 * tail);
-    const g = Math.round(138 + 37 * main + 25 * lip - 16 * tail);
-    const b = Math.round(167 + 22 * main + 14 * lip);
-    return { color: `rgb(${r},${g},${b})`, opacity: .20 * main + .10 * tail + .145 * lip };
+    const r = Math.round(127 + 40 * lip + 16 * tail);
+    const g = Math.round(76 + 32 * main + 27 * lip - 12 * tail);
+    const b = Math.round(192 + 22 * main + 20 * lip);
+    return { color: `rgb(${r},${g},${b})`, opacity: .25 * main + .13 * tail + .18 * lip };
   });
   const rippleOffsets = [-1.50, -1.09, -.83, -.54, -.29, -.10, .03, .19];
 
@@ -51,8 +51,11 @@ window.createSurfaceWave = function createSurfaceWave(canvas) {
     height = canvas.clientHeight;
     if (!width || !height) return false;
     const resolution = Math.min(devicePixelRatio || 1, 1.25, 1800 / width);
-    canvas.width = Math.round(width * resolution);
-    canvas.height = Math.round(height * resolution);
+    const w = Math.round(width * resolution), h = Math.round(height * resolution);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
     ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     diagonal = Math.hypot(width, height);
     nx = width / diagonal;
@@ -134,7 +137,7 @@ window.createSurfaceWave = function createSurfaceWave(canvas) {
       for (let n = 0; n <= 8; n++) {
         const t = n / 8;
         const glint = (.5 + .5 * Math.cos(t * tau * 1.65 - 2 * angle + offset * 3)) ** 3;
-        light.addColorStop(t, "rgba(143,216,218," + (.16 + .70 * glint) + ")");
+        light.addColorStop(t, "rgba(216,179,249," + (.16 + .70 * glint) + ")");
       }
       const lip = offset === .03;
       return { path: outline(contour(offset)), light, thickness: lip ? 1.65 : 1,

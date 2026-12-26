@@ -1,5 +1,7 @@
 //! `modena` — command-line interface for the MODENA MD engine.
 
+mod workbench;
+
 use std::io::Read;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -23,6 +25,15 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Run the CPU simulation and save one offline interactive HTML report.
+    Workbench {
+        /// Simulation TOML. Configured log, trajectory and checkpoint outputs are disabled.
+        #[arg(short, long)]
+        input: PathBuf,
+        /// New HTML file, relative to the current directory. Never overwritten.
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Evaluate one strict Angstrom/eV native LJ JSON snapshot from stdin.
     Snapshot,
     /// Discover the installed optional ASE EMT provider as one JSON descriptor.
@@ -55,6 +66,7 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
+        Command::Workbench { input, output } => workbench::run(&input, &output)?,
         Command::Snapshot => {
             use modena_core::snapshot::{evaluate_lj_snapshot, LjSnapshot, MAX_SNAPSHOT_BYTES};
             let mut bytes = Vec::new();

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add `modena workbench` for self-contained trajectory reports, interactive
+  analysis, XYZ and CSV file monitoring, and local data exports.
+
 ## 0.2.0 — 2026-12-12 (prerelease)
 
 See the [upgrade guide](docs/releases/v0.2.0.md#upgrading-from-011) before

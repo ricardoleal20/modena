@@ -35,6 +35,19 @@ path. The [migration guide](https://github.com/ricardoleal20/modena/blob/main/do
 explains how this differs from the scalar CSV pressure and how v3 checkpoints
 preserve pressure history.
 
+## Workbench
+
+```sh
+modena workbench -i examples/argon_nve.toml -o run.html
+```
+
+Open the resulting HTML file in a modern browser. Workbench runs the CPU
+simulation with the configured output writers disabled. It requires a new
+`.html` path relative to the current directory. The report contains sampled
+frames and thermodynamics, a full-rate energy diagnostic summary and the viewer.
+See the [Workbench guide](workbench/README.md) for live file monitoring,
+limitations, units and test instructions.
+
 ## Resident GPU velocity Verlet
 
 Build with the optional GPU backend and request resident integration explicitly.

@@ -79,6 +79,20 @@ modena run -i examples/argon_nve.toml
 
 Keep running example commands from the repository root so the input paths resolve.
 
+### Explore a trajectory
+
+Generate an interactive report from the same input with [MODENA Workbench](crates/modena-cli/workbench/README.md).
+
+```bash
+cargo run --locked --release --bin modena -- workbench -i examples/argon_nve.toml -o run.html
+```
+
+Open `run.html` in a browser. Play the trajectory, isolate particles, measure
+distances, and select a range on the thermodynamic series. This command runs
+the CPU simulation once and writes only the new report. For files you already
+have, choose **Open** in any report. Choose **Live** to follow a separate
+run writing local XYZ and CSV files in a compatible desktop browser.
+
 ## What you can explore
 
 | Area | Implemented methods and workflows |
@@ -127,6 +141,7 @@ material parameter sets or equilibrium production studies.
 | Interface | Use it to… | Guide |
 | --- | --- | --- |
 | **CLI** | Validate TOML inputs and run simulations from a terminal or script | [modena-cli](crates/modena-cli/README.md) |
+| **Workbench** | Inspect trajectories, chart samples and export data offline | [Workbench guide](crates/modena-cli/workbench/README.md) |
 | **Rust** | Embed and extend the engine | [modena-core](crates/modena-core/README.md) · [Extension guide](docs/EXTENDING.md) |
 | **Python** | Build typed configurations and collect thermodynamic rows | [Python setup & examples](python/README.md) |
 | **MCP** | Expose local simulation tools to an MCP client | [modena-mcp](crates/modena-mcp/README.md) |

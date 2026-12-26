@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Trajectories · MODENA Workbench</title>
+<link rel="icon" href="@logo">
+<style>@style</style>
+</head>
+<body>
+<header>
+ <div class="brand"><img src="@logo" alt=""><b>MODENA</b><span>Workbench</span></div>
+ <nav aria-label="Workspace">
+  <button data-tab="scene" aria-pressed="true"><i data-i="cube"></i>Trajectory</button>
+  <button data-tab="analysis"><i data-i="chart"></i>Analysis</button>
+  <button data-tab="list"><i data-i="atoms"></i>Particles</button>
+ </nav>
+ <div class="actions"><button id="help" class="icon" title="Help and shortcuts" aria-label="Help and shortcuts"><i data-i="help"></i></button>
+ <button id="now" title="Follow a live run"><i data-i="live"></i>Live</button><button id="open" class="outline"><i data-i="folder"></i>Open</button>
+ <button aria-label="Export" id="export" class="solid"><i data-i="save"></i><span>Export</span></button></div>
+</header>
+<main>
+ <section id="view" aria-label="Particle viewer">
+  <div id="space">
+   <canvas id="world" tabindex="0" aria-label="3D simulation. Drag to rotate. Tap a particle to select it."></canvas>
+   <div class="floating label"><div><h1><button id="choose" title="Switch systems"><span id="name"></span><i data-i="down"></i></button></h1><span id="source">Engine</span></div><div id="subtitle"></div></div>
+   <div class="floating hud">
+    <button id="expand" class="icon" title="Particles only (F)" aria-label="Particles only"><i data-i="expand"></i></button>
+    <button id="home" class="icon" title="Reset camera (R)" aria-label="Reset camera"><i data-i="reset"></i></button>
+    <div class="zoom"><button class="icon" id="plus" title="Zoom in" aria-label="Zoom in"><i data-i="plus"></i></button><button class="icon" id="minus" title="Zoom out" aria-label="Zoom out"><i data-i="minus"></i></button></div>
+   </div>
+   <div id="legend" class="floating"></div>
+   <p id="call" class="floating" hidden></p>
+   <div id="watchbar" class="floating" hidden><button id="follow">Jump to latest</button><button id="disconnect">Disconnect</button></div>
+  </div>
+  <div class="transport">
+   <button id="prev" class="icon" aria-label="Previous frame" title="Previous frame (←)"><i data-i="prev"></i></button>
+   <button id="play" class="icon solid" aria-label="Play" title="Play (Space)"><i data-i="play"></i></button>
+   <button id="next" class="icon" aria-label="Next frame" title="Next frame (→)"><i data-i="next"></i></button>
+   <button id="loop" class="icon" aria-pressed="true" title="Loop playback" aria-label="Loop playback"><i data-i="loop"></i></button>
+   <input type="range" id="scrub" min="0" value="0" aria-label="Frame">
+   <span id="counter" class="num"></span>
+   <select id="speed" title="Playback speed (1× = 12 frames/s)" aria-label="Playback speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+  </div>
+ </section>
+ <aside id="inspector">
+  <div class="group">
+   <h2><i data-i="controls"></i>Display</h2>
+   <label class="row">Color by<select id="paint"><option value="z">Depth</option><option value="element">Element</option><option value="index">Index</option></select></label>
+   <label class="row">Display radius<input type="range" id="radius" min="25" max="165" value="100"><output id="radiusOut" class="num">1.0×</output></label>
+   <label class="row">Show cell<input type="checkbox" role="switch" id="cell" checked></label>
+   <label class="row">Show particle trail<input type="checkbox" role="switch" id="trail" checked></label>
+  </div>
+  <div class="group" id="selected">
+   <h2><i data-i="target"></i>Selection<span id="unit"></span></h2>
+   <div class="pick row"><span id="symbol"></span><span>Particle</span><label>#<input id="pid" type="number" min="1" aria-label="Particle number"></label>
+   <button class="icon" id="before" title="Previous particle" aria-label="Previous particle"><i data-i="left"></i></button><button class="icon" id="after" title="Next particle" aria-label="Next particle"><i data-i="right"></i></button></div>
+   <div id="coords"></div>
+   <div class="pair"><button id="isolate" class="outline"><i data-i="eye"></i>Isolate</button><button id="measure" class="outline"><i data-i="ruler"></i>Measure</button></div>
+   <div id="distance" hidden></div>
+  </div>
+ </aside>
+ <section id="plot">
+  <div class="graphTop">
+   <select aria-label="Variable" id="metric"></select><span id="current" class="num"></span>
+   <div class="segments" aria-label="Chart type">
+    <button data-mode="line" aria-pressed="true"><i data-i="chart"></i>Series</button>
+    <button data-mode="hist"><i data-i="hist"></i>Histogram</button>
+    <button data-mode="table"><i data-i="table"></i>Data</button>
+   </div>
+  </div>
+  <div id="paper"><canvas id="curve" aria-label="Chart for the current selection. Choose Data to view the values."></canvas><div id="tooltip" hidden></div></div>
+  <div id="grid" hidden></div>
+ </section>
+ <aside id="stats">
+  <div class="group">
+   <h2><i data-i="sigma"></i>Statistics<button class="muted" id="range"><i data-i="range"></i><span>Range</span></button></h2>
+   <p id="sample"></p>
+   <dl id="numbers"></dl><div id="method"></div>
+  </div>
+ </aside>
+ <section id="particles" hidden>
+  <div class="graphTop"><h2>Particles</h2><input id="filter" type="search" placeholder="Element or particle #" aria-label="Find a particle"></div>
+  <div id="atomRows"></div>
+ </section>
+</main>
+<footer><span><i data-i="layers"></i><span id="step"></span></span><span id="time"></span><span id="length"></span><span id="units"></span><button id="provenance"><i data-i="info"></i>Data source</button></footer>
+<dialog id="modal" aria-labelledby="dtitle"><div class="modalTop"><h2 id="dtitle"></h2><button id="close" class="icon" aria-label="Close"><i data-i="x"></i></button></div><div id="content"></div><p role="alert" id="error" hidden></p></dialog>
+<div id="toast" role="status" hidden></div>
+<script type="application/json" id="modena-data">@data</script>
+<script>
+'use strict';
+@io
+@math
+@icons
+const embedded = JSON.parse(document.getElementById("modena-data").textContent);
+embedded.files = "MODENA " + embedded.native.version + " · " + embedded.name;
+@app
+@view
+@plot
+@actions
+start();
+</script>
+<!-- MIT License
+
+Copyright (c) 2026 MODENA contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE. -->
+</body></html>

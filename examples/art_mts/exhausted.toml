@@ -1,0 +1,20 @@
+# Deliberately fails the initial acceptance test. Expect nonzero exit and reached_ticks=0.
+[system]
+omega = [1.0, 64.0]
+lambda = [0.0, 0.0]
+gamma = 0.5
+q = [0.5, 0.25]
+p = [0.0, 0.0]
+
+[budget]
+horizon_ticks = 2048
+trajectory = 0.00390625
+energy = 0.25
+max_steps = 256
+max_proposals = 2048
+
+[search]
+policy = "adaptive"
+screen = "interval"
+outer_ticks = [128]
+inner = [8]

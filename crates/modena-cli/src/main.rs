@@ -1,5 +1,6 @@
 //! `modena` — command-line interface for the MODENA MD engine.
 
+mod art_mts;
 mod workbench;
 
 use std::io::Read;
@@ -43,6 +44,17 @@ enum Command {
         #[arg(short, long, requires = "input")]
         output: Option<PathBuf>,
     },
+    /// Integrate two coupled quartic oscillators with experimental ART-MTS or a fixed baseline.
+    ArtMts {
+        /// Strict ART-MTS TOML (see examples/art_mts).
+        #[arg(short, long)]
+        input: PathBuf,
+        /// Write accepted steps as CSV to a new file, relative to the working directory.
+        #[arg(long)]
+        trace: Option<PathBuf>,
+        #[command(flatten)]
+        controls: art_mts::Controls,
+    },
     /// Evaluate one strict Angstrom/eV native LJ JSON snapshot from stdin.
     Snapshot,
     /// Discover the installed optional ASE EMT provider as one JSON descriptor.
@@ -85,6 +97,11 @@ fn main() -> Result<()> {
             Some(path) => workbench::run(&input.context("report requires --input")?, &path)?,
             None => workbench::serve(input.as_deref(), port.unwrap_or(0), no_open)?,
         },
+        Command::ArtMts {
+            input,
+            trace,
+            controls,
+        } => art_mts::execute(&input, trace.as_deref(), controls)?,
         Command::Snapshot => {
             use modena_core::snapshot::{evaluate_lj_snapshot, LjSnapshot, MAX_SNAPSHOT_BYTES};
             let mut bytes = Vec::new();

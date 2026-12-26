@@ -38,6 +38,10 @@ pub struct Virial {
 
 /// The force/energy provider. Implement this to plug in a new potential —
 /// analytical pair, many-body, bonded, or a learned ML surrogate.
+/// A failed evaluation need not leave the force cache or neighbor list intact.
+/// Shared-reference access does not imply replay safety: providers may own
+/// interior-mutable state or external sessions. Integrator checkpoints do not
+/// restore those providers; speculative drivers must restrict or checkpoint them.
 pub trait ForceModel: Send + Sync {
     /// The provider constructs its own neighbors and ignores the compatibility list.
     fn uses_provider_neighbors(&self) -> bool {

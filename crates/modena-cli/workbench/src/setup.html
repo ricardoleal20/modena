@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>New simulation · MODENA Workbench</title>
+<link rel="icon" href="@logo">
+<style>@style</style>
+</head>
+<body>
+<header>
+ <div class="brand"><img src="@logo" alt=""><b>MODENA</b><span>Workbench</span></div>
+ <span class="engine">Local CPU</span>
+</header>
+<main>
+ <div class="top">
+  <h1>New simulation</h1>
+  <label class="preset">Preset
+   <select id="preset">
+    <option value="argon">Argon · NVE</option>
+    <option value="thermostat">Argon · NVT</option>
+    <option value="quick">Quick run · NVE</option>
+    <option value="custom" disabled>Custom settings</option>
+   </select>
+  </label>
+ </div>
+ <div id="current" hidden>
+  <span id="notice"></span>
+  <a id="return">Return to run <i data-i="right"></i></a>
+ </div>
+ <div class="workspace">
+  <section class="preview" aria-label="Initial lattice preview">
+   <div><h2>Argon <small>Ar</small></h2><span id="replicas"></span></div>
+   <canvas id="lattice" tabindex="0" aria-label="Initial FCC lattice. Drag or use arrow keys to rotate."></canvas>
+   <span>Drag to rotate</span>
+   <button type="button" id="reset" title="Reset camera" aria-label="Reset camera"><i data-i="reset"></i></button>
+  </section>
+  <form id="setup" class="panel" novalidate>
+   <section>
+    <h2><i data-i="cube"></i>Crystal structure <small>Periodic FCC</small></h2>
+    <div class="fields two">
+     <label>Cells per axis<input type="number" name="cells" required min="2" max="10" step="1"></label>
+     <label>Lattice constant<input type="number" name="lattice_constant" required min="0.1" max="100" step="any"></label>
+    </div>
+   </section>
+   <section>
+    <h2><i data-i="atoms"></i>Lennard–Jones potential <small>Reduced units</small></h2>
+    <div class="fields">
+     <label>Sigma (σ)<input type="number" name="sigma" required min="0.01" max="10" step="any"></label>
+     <label>Epsilon (ε)<input type="number" name="epsilon" required min="0.01" max="10" step="any"></label>
+     <label>Cutoff<input type="number" name="cutoff" required min="0.01" max="50" step="any"></label>
+    </div>
+    <p id="warning" hidden>The cutoff excludes the nearest neighbors in the starting lattice.</p>
+   </section>
+   <section>
+    <h2><i data-i="controls"></i>Dynamics <small id="integrator"></small></h2>
+    <div class="fields">
+     <label>Ensemble<select name="ensemble"><option value="nve">NVE</option><option value="nvt">NVT</option></select></label>
+     <label>Initial temperature<input type="number" name="initial_temperature" required min="0" max="100" step="any"></label>
+     <label>Time step (Δt)<input type="number" name="dt" required min="0.000001" max="0.1" step="any"></label>
+    </div>
+    <div class="fields two" id="thermostat" hidden>
+     <label>Target temperature<input type="number" name="target_temperature" required min="0.001" max="100" step="any"></label>
+     <label>Friction (γ)<input type="number" name="gamma" required min="0.001" max="100" step="any"></label>
+    </div>
+   </section>
+   <section>
+    <h2><i data-i="chart"></i>Run and sampling</h2>
+    <div class="fields four">
+     <label>Steps<input type="number" name="steps" required min="1" max="1000000" step="1"></label>
+     <label>Random seed<input type="number" name="seed" required min="0" max="4294967295" step="1"></label>
+     <label>Frame every<input type="number" name="trajectory_every" aria-describedby="sampling" required min="1" max="1000000" step="1"></label>
+     <label>Log every<input type="number" name="log_every" aria-describedby="sampling" required min="1" max="1000000" step="1"></label>
+    </div>
+    <p id="sampling">Sampling intervals are in steps. Both series include step 0.</p>
+   </section>
+  </form>
+  <aside class="panel">
+   <dl>
+    <div><dt>Atoms</dt><dd id="atoms"></dd></div>
+    <div><dt>Box length</dt><dd id="side"></dd></div>
+    <div><dt>Simulated time</dt><dd id="time"></dd></div>
+    <div><dt>Frames</dt><dd id="frames"></dd></div>
+    <div><dt>Log samples</dt><dd id="samples"></dd></div>
+    <div><dt>Units</dt><dd>Reduced</dd></div>
+   </dl>
+   <div class="actions">
+    <p id="issue" role="alert" hidden></p>
+    <div>
+     <button type="button" id="download"><i data-i="save"></i>Download TOML</button>
+     <button type="submit" id="run" form="setup"><i data-i="play"></i><span>Run simulation</span></button>
+    </div>
+   </div>
+  </aside>
+ </div>
+</main>
+<script>@icons
+@script</script>
+</body>
+</html>

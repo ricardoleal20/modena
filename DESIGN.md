@@ -5,9 +5,10 @@ Identity and interface guidance · 2026-10-24
 MODENA means **Molecular Dynamics Engine for Numerical Atomistics**. Its visual
 identity should feel like a reliable scientific instrument: precise geometry,
 legible numbers, quiet surfaces, and explicit evidence. The engine is an early
-Rust library and CLI with Python and MCP interfaces. The workbench in
-[`docs/ui-prototype/index.html`](docs/ui-prototype/index.html) is a standalone
-static prototype, not a shipped simulation frontend.
+Rust library and CLI with Python and MCP interfaces. [MODENA Workbench](crates/modena-cli/workbench/README.md)
+is the official graphical interface. It separates simulation controls above
+the scene from recorded-frame playback below it. The earlier
+[static prototype](docs/ui-prototype/index.html) remains a design reference.
 
 The selected **Flow identity** is delivered in [brand assets](assets/brand/README.md).
 This document also introduces a **proposed interface visual system** and records

@@ -26,7 +26,7 @@ a Cargo workspace:
 | Crate | Role |
 |---|---|
 | `modena-core` | Potentials, neighbor search, integrators, thermostats/barostats, electrostatics, bonded + constraints, parallel decomposition, the `ForceModel`/`Integrator` trait seams, and the streaming runner. |
-| `modena-cli` | Thin binary that parses a TOML `InputConfig` and drives `Simulation::run`. |
+| `modena-cli` | Parses TOML, runs batch jobs, and hosts MODENA Workbench, the official graphical interface. |
 | `modena-mcp` | Agent-native MCP server exposing the streaming runner to LLM agents (Feature A). |
 | `modena-bench` | Criterion micro-benchmarks (force kernel, integrator step, neighbor build). |
 
@@ -36,6 +36,36 @@ the system one step, calling a `ForceModel`). A new potential — analytical,
 many-body, or a learned ML surrogate — implements `ForceModel` and drops into
 the engine without touching the integrator, thermostat, or I/O. This is the
 extension point a NequIP/MACE-style model will use.
+
+### Workbench and the integration loop
+
+[Workbench](crates/modena-cli/workbench/README.md) owns one CPU simulation
+at a time. Without an input file, the CLI binds a private loopback URL and
+invokes the desktop browser launcher with that URL as a single argument.
+The embedded setup form posts at most 4 KiB of JSON to the same origin.
+Rust accepts a fixed set of numeric parameters and an ensemble selection.
+It validates sampling budgets and builds a reduced-unit FCC argon input via
+`Simulation::builder`. The same configuration feeds TOML downloads and the
+CPU runner. Only the CLI can supply paths or select another model.
+
+The builder serializes run creation and assigns a fresh URL to each run.
+An active or paused simulation blocks replacement. A successful new run
+replaces the previous recording in memory. Stale tabs cannot control it.
+The file-based mode retains the original one-run URL and waits for Start.
+
+The solver thread calls `Simulation::run_controlled`,
+which shares the streaming integration loop. A synchronous callback before
+each step waits for permission, grants a step, or ends the run cleanly. The
+integrator, stochastic state and energy monitor stay alive across pauses.
+Rate limiting changes wall time only.
+
+The CLI keeps a bounded recording. At step boundaries it publishes the complete
+prefix of frame and thermodynamic events. Each browser consumes deltas over
+Server-Sent Events and posts commands to the same loopback origin. On reconnect,
+the event ID represents the two counts already received. Socket writes occur
+outside the simulation lock. A temporary snapshot at an unsampled step can
+show current coordinates without adding observations to the recording.
+The batch report and live download share one renderer.
 
 ### 1.1 First external total provider (B01)
 

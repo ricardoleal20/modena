@@ -1,5 +1,7 @@
 //! `modena` — command-line interface for the MODENA MD engine.
 
+mod workbench;
+
 use std::io::Read;
 use std::path::PathBuf;
 use std::time::Instant;
@@ -23,6 +25,24 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Launch MODENA Workbench, the official graphical interface, or save an offline report.
+    Workbench {
+        /// Load an existing TOML instead of opening the simulation builder.
+        #[arg(short, long)]
+        input: Option<PathBuf>,
+        /// Print the builder URL without launching a browser.
+        #[arg(long, conflicts_with = "output")]
+        no_open: bool,
+        /// Serve an interactive session on 127.0.0.1 (the default without -o).
+        #[arg(long, conflicts_with = "output")]
+        live: bool,
+        /// Port for a live session. The default selects an available port automatically.
+        #[arg(long, conflicts_with = "output")]
+        port: Option<u16>,
+        /// Run to completion and write a new offline HTML file without a server.
+        #[arg(short, long, requires = "input")]
+        output: Option<PathBuf>,
+    },
     /// Evaluate one strict Angstrom/eV native LJ JSON snapshot from stdin.
     Snapshot,
     /// Discover the installed optional ASE EMT provider as one JSON descriptor.
@@ -55,6 +75,16 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
+        Command::Workbench {
+            input,
+            output,
+            port,
+            no_open,
+            ..
+        } => match output {
+            Some(path) => workbench::run(&input.context("report requires --input")?, &path)?,
+            None => workbench::serve(input.as_deref(), port.unwrap_or(0), no_open)?,
+        },
         Command::Snapshot => {
             use modena_core::snapshot::{evaluate_lj_snapshot, LjSnapshot, MAX_SNAPSHOT_BYTES};
             let mut bytes = Vec::new();

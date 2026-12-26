@@ -22,6 +22,8 @@ gpu = ["modena-core/gpu"]
 modena-core = { workspace = true }
 clap = { workspace = true }
 anyhow = { workspace = true }
+getrandom = "0.4"
+httparse = "1"
 serde = { workspace = true }
 serde_json = { workspace = true }
 toml = { workspace = true }

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Launch the official graphical interface with `modena workbench`. The CLI
+  opens a local browser where you can configure and run NVE or NVT argon
+  simulations, download the input TOML and start another run. Add `--no-open`
+  for manual access. Existing files work with `-i`.
+- Stream CPU simulations directly from Rust with pause, single-step, resume,
+  stop and pacing controls. Add offline trajectory reports, analysis, XYZ
+  and CSV monitoring and exports.
+- Add `Simulation::run_controlled` and `trajectory_snapshot` for step-boundary
+  decisions and inspection without changing the existing output schedule.
+
 ## 0.2.0 — 2026-12-12 (prerelease)
 
 See the [upgrade guide](docs/releases/v0.2.0.md#upgrading-from-011) before

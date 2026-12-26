@@ -102,9 +102,9 @@ pub struct Simulation {
     energy_error_thresholds: Option<EnergyErrorThresholds>,
 }
 
-/// Events emitted by [`Simulation::run_streaming`]. One consumer is the MCP
-/// agent layer (`modena-mcp`); another is the future GUI. The blocking
-/// [`Simulation::run`] path simply discards them.
+/// Events emitted by [`Simulation::run_streaming`] and [`Simulation::run_controlled`].
+/// Workbench and the MCP agent layer consume this stream. The blocking
+/// [`Simulation::run`] path simply discards it.
 // Preserve the public by-value Finished payload; provider identity is emitted
 // once per run, while the high-frequency thermo event remains allocation-free.
 #[allow(clippy::large_enum_variant)]
@@ -693,6 +693,18 @@ impl Simulation {
         self.current_step
     }
 
+    /// Return the current global time and interleaved xyz positions in the
+    /// same display units and precision as [`RunEvent::Frame`]. Inspecting a
+    /// paused step this way leaves the output schedule and statistics intact.
+    /// A failed step may have left partial buffers, so failed runs are rejected.
+    pub fn trajectory_snapshot(&self) -> Result<(f64, Vec<f32>)> {
+        self.ensure_usable()?;
+        Ok((
+            self.display_time(self.current_step as f64 * self.dt),
+            self.snapshot_positions(),
+        ))
+    }
+
     /// Rejects failed instances without opening the destination; a failed step
     /// may leave partial buffers and requires construction from a good checkpoint.
     /// Atomically write v3 pressure, mechanical, identity, DOF, cached force, RNG and
@@ -775,10 +787,36 @@ impl Simulation {
     pub fn run_streaming(
         &mut self,
         stop: Option<&AtomicBool>,
+        on_event: impl FnMut(&RunEvent),
+    ) -> Result<RunSummary> {
+        self.run_with_gate(stop, |_| true, on_event)
+    }
+
+    /// Like [`Self::run_streaming`], with a synchronous decision before each
+    /// integration step. The first decision follows the initial events. Each
+    /// subsequent decision sees the previous completed step and all its events.
+    /// There is no further callback once the configured steps are complete.
+    ///
+    /// The caller may block in `before_step` to pause. Returning `true` permits
+    /// one step, keeping the same integrator, random state and energy monitor.
+    /// Returning `false` ends the run cleanly, including the final checkpoint
+    /// if configured, and emits [`RunEvent::Finished`] with the actual step count.
+    pub fn run_controlled(
+        &mut self,
+        before_step: impl FnMut(&Simulation) -> bool,
+        on_event: impl FnMut(&RunEvent),
+    ) -> Result<RunSummary> {
+        self.run_with_gate(None, before_step, on_event)
+    }
+
+    fn run_with_gate(
+        &mut self,
+        stop: Option<&AtomicBool>,
+        before_step: impl FnMut(&Simulation) -> bool,
         mut on_event: impl FnMut(&RunEvent),
     ) -> Result<RunSummary> {
         self.ensure_usable()?;
-        let result = self.run_streaming_inner(stop, &mut on_event);
+        let result = self.run_streaming_inner(stop, before_step, &mut on_event);
         if result.is_err() {
             self.failed = true;
         }
@@ -796,6 +834,7 @@ impl Simulation {
     fn run_streaming_inner(
         &mut self,
         stop: Option<&AtomicBool>,
+        mut before_step: impl FnMut(&Simulation) -> bool,
         on_event: &mut impl FnMut(&RunEvent),
     ) -> Result<RunSummary> {
         self.ensure_current_model()?;
@@ -840,7 +879,7 @@ impl Simulation {
 
         let mut executed = 0usize;
         for i in 1..=self.steps {
-            if stop.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            if stop.is_some_and(|flag| flag.load(Ordering::Acquire)) || !before_step(self) {
                 break;
             }
             // Global step label: a resumed run continues from the checkpoint.
@@ -2298,6 +2337,7 @@ log_every = 1
         assert_eq!(q, sim.system.positions);
         assert_eq!(calls.lock().unwrap().len(), 6);
         assert!(sim.pressure_observation().is_none());
+        assert!(sim.trajectory_snapshot().is_err());
     }
 
     #[test]

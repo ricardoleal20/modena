@@ -11,20 +11,48 @@ engine for configuring, running, and inspecting classical atomistic simulations.
 [![License: MIT](https://img.shields.io/badge/License-MIT-087F78.svg)](LICENSE)
 [![DOI for MODENA v0.2.0](https://zenodo.org/badge/DOI/10.5281/zenodo.25116056.svg)](https://doi.org/10.5281/zenodo.25116056)
 
-[Quickstart](#build-and-run) · [Capabilities](#what-you-can-explore) ·
+[Workbench](#modena-workbench) · [Quickstart](#build-and-run) · [Capabilities](#what-you-can-explore) ·
 [Python & MCP](#choose-your-interface) · [Documentation](#documentation) ·
 [Contributing](#contributing)
 
-Start with a TOML file. Validate the configuration, run the simulation, and
-inspect XYZ trajectories and CSV thermodynamic logs. Use the Rust library to
-extend the engine, Python to configure runs, or MCP to expose tools to a local
-client.
+[MODENA Workbench](crates/modena-cli/workbench/README.md) is the official
+graphical interface. Follow a simulation directly from Rust, pause at an
+integration step, and inspect the particle motion behind a measurement.
+Use the CLI for batch runs, the Rust library to extend the engine, Python to
+configure runs or MCP to expose tools to a local client.
 
 > **Early development · v0.2.0.** Before continuing an older simulation, see
 > the [pressure and checkpoint migration notes](docs/releases/v0.2.0.md#upgrading-from-011).
 > Numerical checks cover selected models and workflows. Liquid density remains inconclusive.
 > Read the [validation scope and known limitations](docs/VALIDATED_SCOPE.md)
 > before interpreting results.
+
+## MODENA Workbench
+
+With the CLI installed from this checkout, run
+
+```sh
+modena workbench
+```
+
+Your default browser opens **New simulation**. Pick **Quick run · NVE**,
+rotate the FCC preview and choose **Run simulation**. Rust starts immediately.
+Use **Pause** and **Step** to inspect the next integration step. After **Stop**
+or completion, choose **Download report** to save the results, then **New
+simulation** to change the settings. Keep the terminal open until you finish.
+
+From the repository root with Rust 1.90+, you can also launch without installing.
+
+```sh
+cargo run --locked --release --bin modena -- workbench
+```
+
+Use `--no-open` to print the private loopback URL without opening a browser.
+To load an [existing input](examples/workbench/argon.toml), use
+`modena workbench -i examples/workbench/argon.toml`, open the printed URL
+and press **Start**. Add `-o run.html` to generate an offline report directly.
+See the [Workbench guide](crates/modena-cli/workbench/README.md) for the
+builder's scope, simulation controls and sampling limits.
 
 ## Why explore MODENA?
 
@@ -126,6 +154,7 @@ material parameter sets or equilibrium production studies.
 
 | Interface | Use it to… | Guide |
 | --- | --- | --- |
+| **Workbench** | Control a live simulation, analyze trajectories and share offline reports | [Workbench guide](crates/modena-cli/workbench/README.md) |
 | **CLI** | Validate TOML inputs and run simulations from a terminal or script | [modena-cli](crates/modena-cli/README.md) |
 | **Rust** | Embed and extend the engine | [modena-core](crates/modena-core/README.md) · [Extension guide](docs/EXTENDING.md) |
 | **Python** | Build typed configurations and collect thermodynamic rows | [Python setup & examples](python/README.md) |

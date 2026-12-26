@@ -4,7 +4,7 @@
 (() => {
   "use strict";
   const scenes = new WeakMap();
-  const paper = "#100e19";
+  const paper = "#110e1a";
 
   function landscape(width, height) {
     const { radii } = window.modenaArgonRun;
@@ -30,7 +30,7 @@
       };
     }
 
-    function ridge(index) {
+    function ridge(index, solid = false) {
       const t = index / (steps.length - 1);
       const a = Math.floor(index), b = Math.min(a + 1, traces.length - 1);
       const blend = index - a;
@@ -45,6 +45,7 @@
         else line.lineTo(x, y);
         if (k === marker) anchor = { x, y };
       }
+      if (!solid) return { line, anchor, first, last, t };
       const face = new Path2D(line);
       face.lineTo(last.x, last.y);
       face.lineTo(first.x, first.y);
@@ -52,9 +53,7 @@
       return { line, face, anchor, first, last, t };
     }
 
-    const rows = [];
-    for (let i = 0; i < traces.length; i += 2) rows.push(ridge(i));
-    return { rows, ridge, project, distance, small, steps };
+    return { ridge, project, distance, small, steps };
   }
 
   function palette(ctx, row) {
@@ -62,22 +61,22 @@
     const tilt = (last.y - first.y) / (last.x - first.x);
     const scale = first.scale / (1 + tilt * tilt);
     const ink = ctx.createLinearGradient(first.x, first.y, first.x + tilt * scale, first.y - scale);
-    ink.addColorStop(0, "#764391");
-    ink.addColorStop(.24, "#a54dce");
-    ink.addColorStop(.41, "#cc58a6");
-    ink.addColorStop(.57, "#fc666e");
-    ink.addColorStop(.73, "#ff7955");
-    ink.addColorStop(.93, "#ffa769");
-    ink.addColorStop(1, "#ffdfad");
+    ink.addColorStop(0, "#814ca7");
+    ink.addColorStop(.24, "#b563df");
+    ink.addColorStop(.41, "#e768b3");
+    ink.addColorStop(.57, "#fc7182");
+    ink.addColorStop(.73, "#ff825e");
+    ink.addColorStop(.93, "#ffb174");
+    ink.addColorStop(1, "#ffe0ab");
     return ink;
   }
 
-  function axes(ctx, scene, current, step) {
+  function axes(ctx, scene, current, step, alpha) {
     const { distance, project, small } = scene;
     ctx.lineWidth = 1;
-    ctx.fillStyle = "#bdaaba";
-    ctx.strokeStyle = "#675265";
-    ctx.font = (small ? 9 : 11) + "px ui-monospace, Menlo, monospace";
+    ctx.fillStyle = "#c1b2c6";
+    ctx.strokeStyle = "#856b84";
+    ctx.font = (small ? 10 : 12) + "px Plex, ui-monospace, monospace";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.beginPath();
@@ -89,56 +88,106 @@
       if (major && (!small || i % 10 === 0)) ctx.fillText((i / 10).toFixed(1), p.x, p.y + (small ? 19 : 22));
     }
     const endpoint = project(1, 1);
-    ctx.fillText("r / σ", endpoint.x + (small ? 13 : 32), endpoint.y + (small ? 5 : 12));
+    ctx.textAlign = "right";
+    ctx.fillText("r / σ", Math.min(scene.width - 7, endpoint.x + (small ? 28 : 51)), endpoint.y + (small ? 7 : 12));
     ctx.stroke();
-    ctx.fillStyle = "#ffdeb0";
-    ctx.textAlign = "left";
-    const x = current.anchor.x - (small ? 10 : 18);
-    const y = current.first.y - current.first.scale - (small ? 26 : 46);
-    ctx.strokeStyle = "#f6c6a4";
+    ctx.globalAlpha = alpha;
+    // Keep the callout clear of both tall initial peaks and the phone bezel.
+    const { x: ax, y: ay } = current.anchor;
+    const label = "STEP " + String(step).padStart(4, "0");
+    const elbow = small ? 10 : 16;
+    const x = Math.max(ctx.measureText(label).width + 13, ax - elbow);
+    const top = current.first.y - current.first.scale - (small ? 27 : 42);
+    const y = Math.max(12, Math.min(ay - 19, top));
+    ctx.strokeStyle = "#ffce9fce";
     ctx.beginPath();
-    ctx.moveTo(current.anchor.x, current.anchor.y);
-    ctx.lineTo(current.anchor.x, y + 8);
+    ctx.moveTo(ax, ay);
+    ctx.lineTo(ax, y + 9);
     ctx.lineTo(x, y);
     ctx.stroke();
     ctx.textAlign = "right";
-    ctx.fillText("STEP " + String(step).padStart(4, "0"), x - 5, y);
+    ctx.fillStyle = "#ffddb1";
+    ctx.fillText(label, x - 5, y);
+    const glow = ctx.createRadialGradient(ax, ay, 2, ax, ay, 15);
+    glow.addColorStop(0, "rgba(255,179,100,.62)");
+    glow.addColorStop(1, "rgba(255,140,72,0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(ax - 15, ay - 15, 30, 30);
+    ctx.strokeStyle = "#ffdfacaa";
+    ctx.fillStyle = "#fff8da";
     ctx.beginPath();
-    ctx.arc(current.anchor.x, current.anchor.y, 3, 0, Math.PI * 2);
+    ctx.arc(ax, ay, small ? 5 : 6.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(ax, ay, small ? 2.4 : 3.1, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  window.drawStrata = function drawStrata(ctx, width, height, progress) {
+  // All 101 silhouettes are fixed. Keep their occlusion, colors and fine lines
+  // at the display resolution, then draw only the moving section each frame.
+  function prepare(canvas, width, height) {
+    const scene = landscape(width, height);
+    const field = document.createElement("canvas");
+    field.width = canvas.width;
+    field.height = canvas.height;
+    const c = field.getContext("2d");
+    c.setTransform(field.width / width, 0, 0, field.height / height, 0, 0);
+    c.lineJoin = "round";
+    c.lineCap = "round";
+    c.fillStyle = paper;
+    for (let i = 0; i < scene.steps.length; i += 2) {
+      const row = scene.ridge(i, true);
+      c.fill(row.face);
+      c.strokeStyle = palette(c, row);
+      c.lineWidth = scene.small ? .9 : 1.16;
+      c.globalAlpha = i === 0 ? .115 : .64 + .23 * row.t;
+      c.stroke(row.line);
+      c.globalAlpha = 1;
+    }
+    // Diffuse a little of the field's own color into the surrounding darkness.
+    // Avoid a full-canvas blur in the animation loop.
+    if ("filter" in c) {
+      const fog = document.createElement("canvas");
+      fog.width = Math.ceil(width / 3);
+      fog.height = Math.ceil(height / 3);
+      const f = fog.getContext("2d");
+      f.filter = "blur(3px)";
+      f.drawImage(field, 0, 0, fog.width, fog.height);
+      c.globalCompositeOperation = "lighter";
+      c.globalAlpha = .29;
+      c.drawImage(fog, 0, 0, width, height);
+    }
+    return { ...scene, field, width, height };
+  }
+
+  window.drawStrata = function drawStrata(ctx, width, height, progress, alpha = 1) {
     let scene = scenes.get(ctx);
-    if (!scene || scene.width !== width || scene.height !== height) {
-      scene = { ...landscape(width, height), width, height };
-      for (const row of scene.rows) row.ink = palette(ctx, row);
+    const { canvas } = ctx;
+    if (!scene || scene.width !== width || scene.height !== height ||
+        scene.field.width !== canvas.width || scene.field.height !== canvas.height) {
+      scene = prepare(canvas, width, height);
       scenes.set(ctx, scene);
     }
     const t = Math.min(1, Math.max(0, progress / 20));
     const selected = scene.ridge(t * (scene.steps.length - 1));
     ctx.save();
+    ctx.drawImage(scene.field, 0, 0, width, height);
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
-    for (const row of scene.rows) {
-      const light = Math.exp(-(((row.t - t) / .085) ** 2));
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = paper;
-      ctx.fill(row.face);
-      ctx.strokeStyle = row.ink;
-      ctx.lineWidth = (scene.small ? .82 : 1.08) + light * .75;
-      ctx.globalAlpha = row.t === 0 ? .12 : .65 + .1 * row.t + .25 * light;
-      ctx.stroke(row.line);
-    }
-    ctx.globalAlpha = 1;
+    // A soft warm edge pulls the current profile forward without altering its height.
     ctx.save();
-    ctx.shadowColor = "#ff8352";
-    ctx.shadowBlur = scene.small ? 4 : 9;
-    ctx.strokeStyle = "#ffe2b8";
-    ctx.lineWidth = scene.small ? 1.3 : 1.7;
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = "rgba(255,134,71,.22)";
+    ctx.lineWidth = scene.small ? 3.7 : 5;
+    ctx.shadowColor = "#ff7845";
+    ctx.shadowBlur = (scene.small ? 6 : 10) * canvas.width / width;
+    ctx.stroke(selected.line);
+    ctx.shadowBlur *= .5;
+    ctx.strokeStyle = "#ffedbf";
+    ctx.lineWidth = scene.small ? 1.35 : 1.7;
     ctx.stroke(selected.line);
     ctx.restore();
-    axes(ctx, scene, selected, Math.round(t * scene.steps.at(-1)));
+    axes(ctx, scene, selected, Math.round(t * scene.steps.at(-1)), alpha);
     ctx.restore();
   };
 })();

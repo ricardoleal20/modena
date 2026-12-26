@@ -2,11 +2,11 @@
 (() => {
   "use strict";
 
-  const grid = "#33475d";
-  const muted = "#a0b3c7";
-  const white = "#e5f0f9";
+  const grid = "#423750";
+  const muted = "#bdb4cf";
+  const white = "#f4eefa";
   const orange = "#ff996c";
-  const mono = 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
+  const mono = 'Plex, ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
   const tracked = 235; // Human-facing atom number 236 in the XYZ file.
   const maxElevation = 0.43;
 
@@ -89,8 +89,8 @@
       const v = box * n / 8;
       const a = project([0,v,0]), b = project([box,v,0]);
       const c = project([v,0,0]), d = project([v,box,0]);
-      line(ctx, a.x,a.y,b.x,b.y, "#243649", 0.75);
-      line(ctx, c.x,c.y,d.x,d.y, "#243649", 0.75);
+      line(ctx, a.x,a.y,b.x,b.y, "#362842", 0.75);
+      line(ctx, c.x,c.y,d.x,d.y, "#362842", 0.75);
     }
     const corners = Array.from({length:8}, (_, n) => [
       (n & 1) ? box : 0, (n & 2) ? box : 0, (n & 4) ? box : 0
@@ -99,7 +99,7 @@
       for (const bit of [1,2,4]) {
         if (i & bit) continue;
         const j = i | bit, a = corners[i], b = corners[j];
-        line(ctx,a.x,a.y,b.x,b.y,i === 0 ? "#32485d" : "#47657b",0.95);
+        line(ctx,a.x,a.y,b.x,b.y,i === 0 ? "#4a3e60" : "#6a5780",0.95);
       }
     }
     return corners;
@@ -173,13 +173,17 @@
       line(ctx,a.x,a.y,b.x,b.y,"rgba(139,174,191,.63)",1);
     }
     const target=project(trackedCenter);
-    const dx=target.x>width*.66?-31:31;
+    const dx=target.x>width-102?-31:31;
     const lx=target.x+dx, ly=Math.max(14,target.y-22);
     ctx.strokeStyle=orange;ctx.lineWidth=1;
     ctx.beginPath();ctx.arc(target.x,target.y,baseRadius+2.5,0,Math.PI*2);ctx.stroke();
     line(ctx,target.x+Math.sign(dx)*5,target.y-5,lx,ly,orange,.9);
     const boxX=dx>0?lx:lx-53;
-    ctx.fillStyle="rgba(16,27,41,.93)";ctx.fillRect(boxX,ly-8,53,15);
+    ctx.fillStyle="rgba(28,19,38,.94)";
+    ctx.beginPath();
+    if(ctx.roundRect) ctx.roundRect(boxX,ly-9,55,18,4);
+    else ctx.rect(boxX,ly-9,55,18);
+    ctx.fill();
     text(ctx,"Ar / 236",boxX+3,ly,orange,"left",10);
     paintOrientation(ctx,width,height,scale,camera);
   }
@@ -264,7 +268,7 @@
     const t=progress-frame, activeY=top+(progress+.5)*row;
     c.clearRect(0,0,w,h);
     c.drawImage(backdrop,0,0,w,h);
-    line(c,left,activeY,right,activeY,"#1d2736",2.4);
+    line(c,left,activeY,right,activeY,"#21182c",2.6);
     c.setLineDash([4,4]);line(c,left,activeY,right,activeY,"#fff0d7",1.2);c.setLineDash([]);
     c.beginPath();c.moveTo(right+5,activeY-4);c.lineTo(right-2,activeY);c.lineTo(right+5,activeY+4);c.closePath();c.fillStyle=orange;c.fill();
     const step=data.steps[frame]+t*(data.steps[next]-data.steps[frame]);
@@ -285,10 +289,19 @@
     const split=(zero-profileTop)/(bottom-profileTop);
     const ink=c.createLinearGradient(0,profileTop,0,bottom);
     ink.addColorStop(split,orange);ink.addColorStop(split,"#8ec8ef");
-    c.fillStyle=ink;c.globalAlpha=.20;c.fill(area);c.globalAlpha=1;
+    const fill=c.createLinearGradient(0,profileTop,0,bottom);
+    fill.addColorStop(0,"#ff966c70");
+    fill.addColorStop(split,"#ff966c18");
+    fill.addColorStop(split,"#8ec8ef18");
+    fill.addColorStop(1,"#8ec8ef59");
+    c.fillStyle=fill;c.fill(area);
     c.strokeStyle=ink;c.lineWidth=narrow?1.7:2;c.lineJoin="round";c.stroke(curve);
     for(const [x,g,color] of [[peakX,peak,"#ffce9e"],[troughX,trough,"#b6deff"]]){
-      c.beginPath();c.arc(x,ry(g),2.8,0,Math.PI*2);c.fillStyle=color;c.fill();
+      c.fillStyle=color;
+      c.globalAlpha=.18;
+      c.beginPath();c.arc(x,ry(g),6,0,Math.PI*2);c.fill();
+      c.globalAlpha=1;
+      c.beginPath();c.arc(x,ry(g),2.8,0,Math.PI*2);c.fill();
     }
     text(c,"MAX +"+peak.toFixed(2)+"   MIN "+trough.toFixed(2),right,profileTop-12,muted,"right",10);
   }
@@ -308,14 +321,14 @@
     let mapGeometry, backdrop;
     let particleProgress=-1, mapProgress=-1;
     return {
-      draw(progress) {
+      draw(progress, showCell = true, showMap = true) {
         const p=Math.min(data.frames.length-1,Math.max(0,progress));
-        const particleSize=viewport(particles,particleCtx);
+        const particleSize=showCell && viewport(particles,particleCtx);
         if(particleSize && (particleSize.resized || particleProgress!==p)){
           drawParticles(particleCtx,particleSize,data,p,sprites,trajectory);
           particleProgress=p;
         }
-        const mapSize=viewport(mapCanvas,mapCtx);
+        const mapSize=showMap && viewport(mapCanvas,mapCtx);
         if(mapSize && (mapSize.resized || mapProgress!==p)){
           if(!backdrop || mapSize.resized){
             mapGeometry=mapLayout(mapSize,data,minG,maxG);

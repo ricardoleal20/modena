@@ -139,6 +139,7 @@ The default native build needs no Python or ASE.
 
 | Explore | Start here |
 | --- | --- |
+| Adaptive time stepping (research) | [ART-MTS CLI and exercises](examples/art_mts/README.md) · [Method and benchmark](docs/research/ART_MTS_EXPERIMENT.md) |
 | Your first NVE run | [Lennard-Jones argon](examples/argon_nve.toml) |
 | Temperature control | [Langevin NVT](examples/argon_nvt.toml) |
 | Molecular input & restart | [Chemical workflow guide](examples/chemical/README.md) |

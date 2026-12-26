@@ -1,0 +1,20 @@
+# Nonzero self-interactions and a tighter energy budget. Inspect rejected trials.
+[system]
+omega = [1.0, 4.0]
+lambda = [0.25, 0.125]
+gamma = 0.5
+q = [0.5, 0.25]
+p = [0.0, 0.0]
+
+[budget]
+horizon_ticks = 2048
+trajectory = 0.00390625
+energy = 0.0001
+max_steps = 4096
+max_proposals = 200000
+
+[search]
+policy = "adaptive"
+screen = "estimate"
+outer_ticks = [1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1]
+inner = [1, 2, 4, 8, 16]

@@ -39,6 +39,9 @@ pub trait Integrator: Send {
     fn restore_state(&mut self, state: &serde_json::Value) -> Result<()> {
         crate::thermostat::restore_stateless(state)
     }
+    /// A failed step may partially mutate the system, neighbors, force cache,
+    /// and integrator. Integrator checkpoints cover only integrator state;
+    /// a retry needs an independently restored system and neighbor list.
     fn step(
         &mut self,
         system: &mut System,

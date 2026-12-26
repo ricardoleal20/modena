@@ -9,6 +9,7 @@ converged material properties.
 
 | Area | Implementation and evidence |
 | --- | --- |
+| ART-MTS (experimental) | [The dedicated CLI](research/ART_MTS_EXPERIMENT.md) checks trajectory and energy bounds for two coupled quartic oscillators. Regression tests cover partial failures, rollback and search. The periodic dimer example uses an empirical estimator. General MD certification is outside scope. |
 | Pair interactions | Lennard-Jones, Buckingham, Morse, soft-sphere, and tabulated models. Force/energy and cutoff checks cover selected parameters. Tabulated energy and force share cubic Hermite interpolation, including the lower endpoint tangent extension; the legacy selector is still named `linear`. |
 | Periodic geometry | [B04 directed image graphs](B04_PERIODIC_GRAPHS.md) preserve integer cell shifts under explicit resource bounds. Graph masks allow partial periodicity. Classical dynamics still requires a fully periodic cell. |
 | Native CPU pair scratch | Model-owned dense O(TN) partitions, unchanged serial threshold/order, nonblocking serial fallback and bounded prebuilt snapshot lists. Warm allocation, E/F/W, resizing, composition and nested/shared-model tests; [B02 verification](B02_VERIFICATION.md) and [migration/performance limits](B02_PAIR_SCRATCH.md). |

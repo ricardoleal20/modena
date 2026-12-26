@@ -1,0 +1,20 @@
+# Frequency sweep, F=64. One tick is 2^-14, so T=1/8.
+[system]
+omega = [1.0, 64.0]
+lambda = [0.0, 0.0]
+gamma = 0.5
+q = [0.5, 0.25]
+p = [0.0, 0.0]
+
+[budget]
+horizon_ticks = 2048
+trajectory = 0.00390625
+energy = 0.25
+max_steps = 256
+max_proposals = 2048
+
+[search]
+policy = "adaptive"
+screen = "estimate"
+outer_ticks = [1024, 512, 256, 128, 64, 32, 16]
+inner = [1, 2, 4, 8, 16]

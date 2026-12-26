@@ -58,6 +58,33 @@ to download. With `-i` and `-o`, the CLI creates a new standalone HTML file
 without starting a server. Workbench disables configured output writers.
 See the [Workbench guide](workbench/README.md) for details and tests.
 
+## Experimental ART-MTS
+
+The `art-mts` command runs the coupled quartic oscillator experiment with
+adaptive or fixed resolution. It accepts its own strict TOML schema, prints
+one JSON summary, and optionally saves the accepted steps in a new CSV file.
+Only a completed run exits successfully. A limit or exhausted menu reports
+the last accepted state and exits with a nonzero status.
+
+```sh
+modena art-mts --input examples/art_mts/f64.toml --trace f64.csv
+modena art-mts --input examples/art_mts/binding.toml --validated-filters
+modena art-mts --input examples/art_mts/f64.toml --reuse
+```
+
+Both switches are opt-in for adaptive `estimate` or `interval` runs.
+`--validated-filters` enables the two rejection tests adapted from
+[ART-MTS v1.1.0](https://github.com/ricardoleal20/art-mts-method/tree/v1.1.0)
+and preserves the order of surviving candidates. MODENA's `--reuse` adds
+priority for previously accepted pairs, with fresh checks and fallback to the
+ranked search. This can change the accepted trajectory. Set `reuse = true`
+in `[search]` to enable it in the input file.
+
+Here `--trace` resolves from the working directory. See the
+[exercises and input schema](../../examples/art_mts/README.md)
+for the adaptive, fixed, binding-energy and menu exhaustion cases.
+The bounds apply only to the experimental quartic model.
+
 ## Resident GPU velocity Verlet
 
 Build with the optional GPU backend and request resident integration explicitly.

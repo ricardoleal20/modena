@@ -158,6 +158,21 @@ jobs:
         env:
           RAYON_NUM_THREADS: "1"
         run: cargo test --locked --workspace --verbose
+      - name: ART-MTS regression tests and independent trajectory audit
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          RAYON_NUM_THREADS: "1"
+        run: |
+          cargo test --locked -p modena-core --example art_mts_diatomic
+          python -B -m unittest discover -s bench/art_mts -v
+          # Check all six methods on a small fixture set. Timings are informational.
+          out="$RUNNER_TEMP/art-mts-smoke"
+          cases=(F4 F64 F9-P4)
+          cargo run --locked -p modena-core --example art_mts_reuse -- "$out" 3 "${cases[@]}"
+          python -B bench/art_mts/audit_reuse.py "$out" --cases "${cases[@]}" --output "$out/audit.csv"
+          # The auditor also accepts valid partial runs. These fixtures must finish.
+          awk -F, 'NR > 1 && $3 != "Completed" { print "Incomplete trajectory:", $0; exit 1 }' "$out/audit.csv"
       - name: Verify ASE worker and periodic graph against installed ASE
         run: |
           "$MODENA_ASE_PYTHON" crates/modena-core/tests/test_ase_emt_worker.py -v

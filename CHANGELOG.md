@@ -2,8 +2,11 @@
 
 ## Unreleased
 
-- Add `modena workbench` for self-contained trajectory reports, interactive
-  analysis, XYZ and CSV file monitoring, and local data exports.
+- Introduce `modena workbench` as the official graphical interface with
+  direct CPU streaming, pause, single-step, resume, stop and pacing controls.
+  Add offline trajectory reports, analysis, XYZ and CSV monitoring and exports.
+- Add `Simulation::run_controlled` and `trajectory_snapshot` for step-boundary
+  decisions and inspection without changing the existing output schedule.
 
 ## 0.2.0 — 2026-12-12 (prerelease)
 

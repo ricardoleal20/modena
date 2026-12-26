@@ -11,8 +11,8 @@ function limits() {
         Math.max(D.frames.at(-1).step, D.rows.at(-1)?.step ?? -Infinity),
     ];
 }
-function compute() {
-    tableStart = 0;
+function compute(keepPage = false) {
+    if (!keepPage) tableStart = 0;
     const f = D.frames[fi],
         rdf = isRDF(),
         coord = ["x", "y", "z"].indexOf(metric);

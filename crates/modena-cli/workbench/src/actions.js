@@ -48,7 +48,11 @@ $("range").onclick = () => {
 function help() {
     dialog(
         "Controls and analysis",
-        "<p>Drag to rotate the cell. Use the scroll wheel or the + and − buttons to zoom. Select a particle by tapping it or entering its number under Selection.</p>" +
+        (runSession
+            ? "<p><b>Simulation</b> controls the Rust engine. <b>Step</b> advances one integration step. The rate caps steps per second without changing Δt. <b>Stop</b> ends the run and keeps the recorded samples.</p>" +
+              "<p>The timeline plays recorded frames independently. Scrub to review earlier data and use <b>Follow latest</b> to catch up. A preview shows positions between recorded frames. Charts and exports use only recorded samples.</p>"
+            : "") +
+            "<p>Drag to rotate the cell. Use the scroll wheel or the + and − buttons to zoom. Select a particle by tapping it or entering its number under Selection.</p>" +
             "<p>Choose <b>Measure</b> and select a second particle. A periodic cube uses the minimum image across boundaries. A dashed line marks a direct distance measurement. It has no chemical meaning.</p>" +
             "<p>Pick a variable above the chart. Click the series to find the nearest frame. Use <b>Range</b> to exclude early steps or restore the full series.</p>" +
             "<p><b>Space</b> plays or pauses. <b>← →</b> step through frames. <b>R</b> resets the camera. <b>F</b> shows particles only. <b>Esc</b> returns to the workspace. Playback at 1× runs at 12 frames per second.</p>" +
@@ -58,16 +62,21 @@ function help() {
 }
 function runDetails(run) {
     const energy = run.conservation;
-    const info = energy.diagnostics;
-    const verdict = escapeHTML(energy.verdict.replaceAll("_", " "));
+    const info = energy?.diagnostics;
+    const verdict = info ? escapeHTML(energy.verdict.replaceAll("_", " ")) : "";
     const diagnostic = info
         ? "<p><b>Full-rate energy diagnostics</b> · " +
           info.samples +
-          " states including the starting state, in reduced units. Maximum |ΔE| = " +
+          (info.samples === 1 ? " state" : " states") +
+          " including the initial state, in reduced units. Maximum |ΔE| = " +
           format(info.max_abs_deviation, 6) +
           " ε. NVE advisory · " +
           verdict +
-          ". See the JSON export for the full diagnostics.</p>"
+          ". " +
+          (runSession
+              ? "During a live run, the summary covers every step through the latest thermodynamic sample. It updates through the final step when the run completes or stops. "
+              : "") +
+          "See the JSON export for the full diagnostics.</p>"
         : "";
     return (
         "<p>" +
@@ -324,6 +333,9 @@ $("export").onclick = () => {
             " · " +
             labels[metric] +
             "</p>" +
+            (displayedFrame() !== f
+                ? "<p>Exports use the last recorded frame. The preview is temporary.</p>"
+                : "") +
             '<button id="seriesFile" class="solid">Chart data · CSV</button>' +
             '<button id="metaFile" class="outline">Summary and method · JSON</button>' +
             '<button id="xyzFile" class="outline">Full frame · XYZ</button>' +

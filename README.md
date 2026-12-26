@@ -11,20 +11,41 @@ engine for configuring, running, and inspecting classical atomistic simulations.
 [![License: MIT](https://img.shields.io/badge/License-MIT-087F78.svg)](LICENSE)
 [![DOI for MODENA v0.2.0](https://zenodo.org/badge/DOI/10.5281/zenodo.25116056.svg)](https://doi.org/10.5281/zenodo.25116056)
 
-[Quickstart](#build-and-run) · [Capabilities](#what-you-can-explore) ·
+[Workbench](#modena-workbench) · [Quickstart](#build-and-run) · [Capabilities](#what-you-can-explore) ·
 [Python & MCP](#choose-your-interface) · [Documentation](#documentation) ·
 [Contributing](#contributing)
 
-Start with a TOML file. Validate the configuration, run the simulation, and
-inspect XYZ trajectories and CSV thermodynamic logs. Use the Rust library to
-extend the engine, Python to configure runs, or MCP to expose tools to a local
-client.
+[MODENA Workbench](crates/modena-cli/workbench/README.md) is the official
+graphical interface. Follow a simulation directly from Rust, pause at an
+integration step, and inspect the particle motion behind a measurement.
+Use the CLI for batch runs, the Rust library to extend the engine, Python to
+configure runs or MCP to expose tools to a local client.
 
 > **Early development · v0.2.0.** Before continuing an older simulation, see
 > the [pressure and checkpoint migration notes](docs/releases/v0.2.0.md#upgrading-from-011).
 > Numerical checks cover selected models and workflows. Liquid density remains inconclusive.
 > Read the [validation scope and known limitations](docs/VALIDATED_SCOPE.md)
 > before interpreting results.
+
+## MODENA Workbench
+
+From this checkout with Rust 1.90 or newer, launch the
+[live argon example](examples/workbench/argon.toml).
+
+```bash
+cargo run --locked --release --bin modena -- workbench -i examples/workbench/argon.toml
+```
+
+Open the private loopback URL printed in the terminal. Press **Start** to
+begin, **Pause** to hold the engine, and **Step** to advance exactly once.
+Inspect older frames while the simulation continues and choose **Follow
+latest** to catch up. After **Stop** or completion, **Download report**
+saves the recorded trajectory and analysis as an offline HTML file.
+Press Ctrl+C in the terminal to close the session.
+
+To generate a report without starting a server, add `-o run.html`.
+See the [Workbench guide](crates/modena-cli/workbench/README.md) for example
+counts, controls, live file monitoring, and sampling limits.
 
 ## Why explore MODENA?
 
@@ -79,20 +100,6 @@ modena run -i examples/argon_nve.toml
 
 Keep running example commands from the repository root so the input paths resolve.
 
-### Explore a trajectory
-
-Generate an interactive report from the same input with [MODENA Workbench](crates/modena-cli/workbench/README.md).
-
-```bash
-cargo run --locked --release --bin modena -- workbench -i examples/argon_nve.toml -o run.html
-```
-
-Open `run.html` in a browser. Play the trajectory, isolate particles, measure
-distances, and select a range on the thermodynamic series. This command runs
-the CPU simulation once and writes only the new report. For files you already
-have, choose **Open** in any report. Choose **Live** to follow a separate
-run writing local XYZ and CSV files in a compatible desktop browser.
-
 ## What you can explore
 
 | Area | Implemented methods and workflows |
@@ -140,8 +147,8 @@ material parameter sets or equilibrium production studies.
 
 | Interface | Use it to… | Guide |
 | --- | --- | --- |
+| **Workbench** | Control a live simulation, analyze trajectories and share offline reports | [Workbench guide](crates/modena-cli/workbench/README.md) |
 | **CLI** | Validate TOML inputs and run simulations from a terminal or script | [modena-cli](crates/modena-cli/README.md) |
-| **Workbench** | Inspect trajectories, chart samples and export data offline | [Workbench guide](crates/modena-cli/workbench/README.md) |
 | **Rust** | Embed and extend the engine | [modena-core](crates/modena-core/README.md) · [Extension guide](docs/EXTENDING.md) |
 | **Python** | Build typed configurations and collect thermodynamic rows | [Python setup & examples](python/README.md) |
 | **MCP** | Expose local simulation tools to an MCP client | [modena-mcp](crates/modena-mcp/README.md) |

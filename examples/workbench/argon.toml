@@ -1,0 +1,28 @@
+# MODENA Workbench · Lennard-Jones argon in a fixed periodic cube.
+# Same physics and seed as ../argon_nve.toml with denser visualization output.
+# At 100 integration steps per second, the viewer receives 25 frames/s.
+
+units = "reduced"
+
+[structure]
+type = "fcc"
+lattice_constant = 1.6796
+replicas = [4, 4, 4]   # 256 atoms
+element = "Ar"
+
+[model]
+type = "lennard_jones"
+sigma = 1.0
+epsilon = 1.0
+cutoff = 2.5
+
+[integrator]
+type = "velocity_verlet"
+dt = 0.005
+
+[run]
+steps = 1800
+initial_temperature = 0.8
+seed = 42
+trajectory_every = 4
+log_every = 2

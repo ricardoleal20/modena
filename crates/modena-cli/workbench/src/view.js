@@ -64,7 +64,7 @@ function render() {
     const screen = setupCanvas(world);
     if (!screen || !D) return;
     const { c, w, h } = screen,
-        frame = D.frames[fi],
+        frame = displayedFrame(),
         p = frame.p,
         L = D.L,
         N = p.length / 3;

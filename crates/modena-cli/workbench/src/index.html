@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; @connect img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Trajectories · MODENA Workbench</title>
 <link rel="icon" href="@logo">
 <style>@style</style>
@@ -19,11 +19,40 @@
  <button id="now" title="Follow a live run"><i data-i="live"></i>Live</button><button id="open" class="outline"><i data-i="folder"></i>Open</button>
  <button aria-label="Export" id="export" class="solid"><i data-i="save"></i><span>Export</span></button></div>
 </header>
+<section id="simulation" aria-label="Simulation controls" hidden>
+ <div class="runBar">
+  <div class="runTitle">
+   <h2><i data-i="live"></i>Simulation</h2>
+   <span id="runState" role="status">Connecting</span>
+  </div>
+  <div class="runControls">
+   <button id="runToggle" class="solid" disabled><i data-i="play"></i>Start</button>
+   <button id="runStepOnce" class="outline" title="Advance one integration step" disabled><i data-i="next"></i>Step</button>
+   <button id="runStop" class="outline" title="End this run and keep the recorded samples" disabled><i data-i="stop"></i>Stop</button>
+   <label class="runRate">
+    <span>Rate</span>
+    <select id="runRate" aria-label="Simulation rate" title="Maximum integration steps per second" disabled>
+     <option value="10">10 steps/s</option>
+     <option value="100" selected>100 steps/s</option>
+     <option value="500">500 steps/s</option>
+     <option value="0">Unlimited</option>
+    </select>
+   </label>
+  </div>
+  <a id="runReport" class="solid" href="report" download hidden><i data-i="save"></i>Download report</a>
+  <div class="runStatus">
+   <span>Step <strong class="num" id="runStep"></strong> / <span class="num" id="runTarget"></span></span>
+   <progress id="runProgress" value="0" aria-label="Simulation progress"></progress>
+  </div>
+  <button id="runFollow" class="outline" aria-pressed="true" title="Keep the latest positions in view"><i data-i="target"></i>Follow latest</button>
+ </div>
+ <p id="runIssue" role="alert" hidden></p>
+</section>
 <main>
  <section id="view" aria-label="Particle viewer">
   <div id="space">
    <canvas id="world" tabindex="0" aria-label="3D simulation. Drag to rotate. Tap a particle to select it."></canvas>
-   <div class="floating label"><div><h1><button id="choose" title="Switch systems"><span id="name"></span><i data-i="down"></i></button></h1><span id="source">Engine</span></div><div id="subtitle"></div></div>
+   <div class="floating label"><div><h1><button id="choose" title="Switch systems"><span id="name"></span><i data-i="down"></i></button></h1><span id="source">Engine</span></div><div id="subtitle"></div><p id="runPreview" hidden></p></div>
    <div class="floating hud">
     <button id="expand" class="icon" title="Particles only (F)" aria-label="Particles only"><i data-i="expand"></i></button>
     <button id="home" class="icon" title="Reset camera (R)" aria-label="Reset camera"><i data-i="reset"></i></button>
@@ -94,12 +123,14 @@
 @math
 @icons
 const embedded = JSON.parse(document.getElementById("modena-data").textContent);
+embedded.live = @interactive;
 embedded.files = "MODENA " + embedded.native.version + " · " + embedded.name;
 @app
 @view
 @plot
 @actions
 start();
+@live
 </script>
 <!-- MIT License
 

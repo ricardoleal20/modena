@@ -123,10 +123,14 @@ ordering + reverse ghost-force reduction); the `gpu` feature adds a
 `None` when no adapter is present so CI skips gracefully. Both features are
 behind flags so the default build needs no native MPI/GPU runtime.
 
+## Graphical interface
+
+[MODENA Workbench](crates/modena-cli/workbench/README.md) is the official
+graphical interface for CPU simulations. It provides direct Rust streaming,
+step-boundary controls, trajectory analysis and standalone reports.
+CLI, Rust, Python and MCP remain available for automation and embedding.
+
 ## Non-goals (for now)
 
 - Quantum dynamics / path-integral MD (PIMD) — revisit post-M5.
 - Continuum / finite-element coupling — out of scope until the core is solid.
-- A GUI is not the current focus; the CLI and the agent-native MCP interface
-  are the shipped interfaces (the `modena-mcp` crate doubles as the internal
-  surface a future GUI would sit on).

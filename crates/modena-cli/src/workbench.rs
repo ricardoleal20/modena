@@ -1,4 +1,8 @@
-//! Build a bounded, self-contained trajectory viewer from the CPU event stream.
+//! MODENA Workbench. Both live and offline paths consume the same CPU events.
+
+mod http;
+mod session;
+pub use http::serve;
 
 use std::fs::File;
 use std::io::Write;
@@ -79,11 +83,11 @@ fn budget(start: usize, end: usize, atoms: usize, trajectory: usize, log: usize)
     Ok(())
 }
 
-fn collect(input: &Path) -> Result<Report> {
+fn prepare(input: &Path) -> Result<(Simulation, Report)> {
     let config = InputConfig::from_path(input)
         .with_context(|| format!("failed to read input file {}", input.display()))?;
     let base_dir = input.parent().unwrap_or_else(|| Path::new("."));
-    let mut sim = Simulation::from_config_without_outputs(&config, base_dir)?;
+    let sim = Simulation::from_config_without_outputs(&config, base_dir)?;
     let spec = &config.run;
     let start = sim.current_step();
     let end = start
@@ -104,71 +108,18 @@ fn collect(input: &Path) -> Result<Report> {
         && y == z)
         .then_some(x * scale);
     let symbols = system.elements.clone();
-    // The first state has a Thermo event but no Frame event. Mirror the engine's
-    // f32 display conversion once, before integration moves any particle.
-    let initial = (0..n)
-        .flat_map(|i| system.pos(i).0.map(|v| v as f32 * scale as f32))
-        .collect();
-    let mut frames = vec![Frame {
+    // The runner emits an initial Thermo but the first Frame comes later.
+    let (time, p) = sim.trajectory_snapshot()?;
+    let initial = Frame {
         step: start,
-        time: 0.0,
-        p: initial,
-    }];
-    let mut rows = Vec::new();
-    let mut dt = 0.0;
-    let summary = sim.run_streaming(None, |event| match event {
-        RunEvent::Started { dt: interval, .. } => dt = *interval,
-        RunEvent::Frame {
-            step,
-            time,
-            positions,
-        } => frames.push(Frame {
-            step: *step,
-            time: *time,
-            p: positions.clone(),
-        }),
-        RunEvent::Thermo {
-            step,
-            time,
-            energies,
-            ..
-        } => rows.push(Sample {
-            step: *step,
-            time: *time,
-            energies: *energies,
-        }),
-        _ => {}
-    })?;
-    frames[0].time = rows
-        .first()
-        .context("missing initial thermodynamic sample")?
-        .time;
-    // serde_json would turn a non-finite float into null, which could silently
-    // become zero in JavaScript arithmetic.
+        time,
+        p,
+    };
     ensure!(
-        dt.is_finite()
-            && cube.is_none_or(|l| l.is_finite() && l > 0.0)
-            && symbols.len() == n
-            && frames.iter().all(|f| f.time.is_finite()
-                && f.p.len() == 3 * n
-                && f.p.iter().all(|v| v.is_finite()))
-            && rows.iter().all(|r| {
-                let e = r.energies;
-                [
-                    r.time,
-                    e.kinetic,
-                    e.potential,
-                    e.total,
-                    e.temperature,
-                    e.pressure,
-                    e.virial,
-                ]
-                .iter()
-                .all(|v| v.is_finite())
-            }),
-        "invalid or non-finite Workbench data"
+        cube.is_none_or(|l| l.is_finite() && l > 0.0) && symbols.len() == n && initial.valid(n),
+        "invalid initial Workbench geometry"
     );
-    Ok(Report {
+    let report = Report {
         name: input
             .file_stem()
             .unwrap_or_default()
@@ -177,8 +128,8 @@ fn collect(input: &Path) -> Result<Report> {
         units: meta.output_units,
         cube,
         symbols,
-        frames,
-        rows,
+        frames: vec![initial],
+        rows: Vec::new(),
         native: Details {
             version: env!("CARGO_PKG_VERSION"),
             ensemble: meta.ensemble,
@@ -187,23 +138,106 @@ fn collect(input: &Path) -> Result<Report> {
             constraint_count: meta.constraint_count,
             // A u64 seed may not round trip through a JavaScript Number.
             seed: spec.seed.to_string(),
-            dt,
+            dt: 0.0,
             start_step: start,
             end_step: end,
             trajectory_every: spec.trajectory_every,
             log_every: spec.log_every,
-            conservation: summary.conservation,
+            conservation: ConservationReport::pending(0.0),
         },
-    })
+    };
+    Ok((sim, report))
 }
 
-fn page() -> String {
+impl Frame {
+    fn valid(&self, atoms: usize) -> bool {
+        self.time.is_finite() && self.p.len() == 3 * atoms && self.p.iter().all(|v| v.is_finite())
+    }
+}
+
+impl Report {
+    // A non-finite float would become JSON null and could be interpreted as zero.
+    fn record(&mut self, event: &RunEvent) -> Result<()> {
+        match event {
+            RunEvent::Started { dt, .. } => {
+                ensure!(dt.is_finite(), "invalid time step");
+                self.native.dt = *dt;
+            }
+            RunEvent::Frame {
+                step,
+                time,
+                positions,
+            } => {
+                let f = Frame {
+                    step: *step,
+                    time: *time,
+                    p: positions.clone(),
+                };
+                ensure!(f.valid(self.symbols.len()), "invalid frame at step {step}");
+                self.frames.push(f);
+            }
+            RunEvent::Thermo {
+                step,
+                time,
+                energies: e,
+                conservation,
+            } => {
+                ensure!(
+                    [
+                        *time,
+                        e.kinetic,
+                        e.potential,
+                        e.total,
+                        e.temperature,
+                        e.pressure,
+                        e.virial
+                    ]
+                    .iter()
+                    .all(|v| v.is_finite()),
+                    "invalid sample at step {step}"
+                );
+                self.rows.push(Sample {
+                    step: *step,
+                    time: *time,
+                    energies: *e,
+                });
+                self.native.conservation = *conservation;
+            }
+            RunEvent::Finished { summary } => {
+                self.native.end_step = self.native.start_step + summary.steps;
+                self.native.conservation = summary.conservation;
+            }
+            RunEvent::Pressure { .. } | RunEvent::Failed { .. } => {}
+        }
+        Ok(())
+    }
+
+    fn html(&self, live: bool) -> Result<String> {
+        ensure!(
+            !self.rows.is_empty(),
+            "missing initial thermodynamic sample"
+        );
+        let html = page(live);
+        let (before, after) = html
+            .split_once("@data")
+            .context("missing Workbench data slot")?;
+        // Keep input strings in inert JSON. A filename or label containing
+        // </script> cannot end the block or become a template directive.
+        let json = serde_json::to_string(self)?.replace('<', "\\u003c");
+        Ok([before, &json, after].concat())
+    }
+}
+
+fn page(live: bool) -> String {
     macro_rules! asset {
         ($name:literal) => {
             include_str!(concat!("../workbench/src/", $name))
         };
     }
     asset!("index.html")
+        .replace("@connect", if live { "connect-src 'self';" } else { "" })
+        .replace("@interactive", if live { "true" } else { "false" })
+        .replace("@live", if live { asset!("live.js") } else { "" })
         .replace("@logo", asset!("icon.txt").trim())
         .replace("@style", asset!("style.css"))
         .replace("@io", asset!("io.js"))
@@ -227,20 +261,18 @@ pub fn run(input: &Path, output: &Path) -> Result<()> {
         "output already exists: {}",
         output.display()
     );
-    let report = collect(input)?;
-    let html = page();
-    let (before, after) = html
-        .split_once("@data")
-        .context("missing Workbench data slot")?;
-    // Keep data in an inert script block. A filename or atom label containing
-    // </script> cannot close the block, and data never passes through templating.
-    let json = serde_json::to_string(&report)?.replace('<', "\\u003c");
+    let (mut sim, mut report) = prepare(input)?;
+    let mut recording = Ok(());
+    sim.run_streaming(None, |event| {
+        if recording.is_ok() {
+            recording = report.record(event);
+        }
+    })?;
+    recording?;
+    let html = report.html(false)?;
     let mut file = File::create_new(output)
         .with_context(|| format!("could not create {}", output.display()))?;
-    let result = [before, &json, after]
-        .iter()
-        .try_for_each(|s| file.write_all(s.as_bytes()));
-    if let Err(err) = result {
+    if let Err(err) = file.write_all(html.as_bytes()) {
         drop(file);
         let _ = std::fs::remove_file(output);
         return Err(err).context("could not write Workbench report");

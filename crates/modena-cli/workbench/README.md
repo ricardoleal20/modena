@@ -1,36 +1,91 @@
 # MODENA Workbench
 
-Workbench creates a local, interactive HTML report for a CPU simulation. Each
-report includes the viewer, its data and the MODENA license. Opening a report
-requires a browser with JavaScript enabled. The viewer has no external scripts,
-network requests, build tools or server.
+Workbench is MODENA's official graphical interface. A live session lets you
+control a CPU simulation from a local browser. A standalone report gives you
+the same trajectory and analysis tools after the engine exits. Both modes
+use the Rust CLI and require no JavaScript build step.
 
-## Make the first report
+## Start a live simulation
 
 From the repository root with Rust 1.90 or newer, run
+
+```sh
+cargo run --locked --release --bin modena -- workbench -i examples/workbench/argon.toml
+```
+
+With the CLI installed from this checkout, use
+`modena workbench -i examples/workbench/argon.toml`. The optional `--live`
+flag makes the default mode explicit. The terminal prints a private URL on
+`127.0.0.1`. Open it in a modern browser with JavaScript enabled. Keep the
+terminal open. Workbench loads the initial state and waits for you.
+
+The [example](../../../examples/workbench/argon.toml) simulates 256 argon
+particles for 1,800 NVE steps. At the default speed limit, allow about
+18 seconds or longer on slower hardware. The example records a frame every
+four steps and a thermodynamic sample every two steps. A completed run
+includes 451 frames and 901 thermodynamic samples, counting the initial state.
+
+| Control | Effect |
+| --- | --- |
+| **Start** | Begin time integration from the loaded state. |
+| **Pause** | Hold the engine at the next safe boundary. An in-progress step finishes first. |
+| **Step** | Advance exactly one integration step from Ready or Paused. |
+| **Resume** | Continue the same simulation, preserving the random state and energy monitor. |
+| **Rate** | Cap integration at 10, 100 or 500 steps per second, or choose Unlimited. The physical time step stays fixed. |
+| **Stop** | End integration early and keep all recorded observations. This run cannot resume after Stop. |
+| **Follow latest** | Return to the newest positions after reviewing earlier frames. |
+| **Download report** | Save a standalone HTML file after completion or an early stop. |
+
+**Try it.** Press **Step** once. The upper counter shows step 1 while the
+timeline still shows the initial frame. The preview displays current positions
+without inserting an extra frame or sample. Step again to see the next
+temperature measurement. After step 4 the next recorded frame appears.
+Press **Resume**, then scrub backward. The simulation continues while you
+inspect history. Click **Follow latest** to catch up.
+
+The simulation bar controls Rust. The playback controls beneath the scene
+operate on recorded frames. Charts, frame exports and statistics use the
+recorded data even when the scene shows a preview. Data source displays
+energy diagnostics through the last thermodynamic event and updates through
+the actual last step at completion or stop.
+
+### Session lifetime and access
+
+- The CLI serves one input and one run per process. It selects a free local
+  port unless you specify a port such as `--port 8765`. Keep the entire
+  printed URL private. Anyone who can reach that loopback session with its
+  URL can see the data and operate the same simulation.
+- The browser receives Server-Sent Events directly from Rust. It sends
+  same-origin control requests. No growing XYZ or CSV file is needed.
+  Reopening the URL replays the sampled history. After an interrupted
+  connection, the browser resumes from its last received event.
+- Closing the tab leaves the process and running simulation active.
+  Download a report before closing the process with Ctrl+C. A process exit
+  discards unsaved session data. Run the command again for a fresh simulation.
+- Select a trusted input. Both modes read the requested structure or restart
+  and disable configured trajectory, log, pressure and checkpoint writers.
+  Use `modena run` separately when you need those outputs.
+
+## Generate a report without a live session
 
 ```sh
 cargo run --locked --release --bin modena -- workbench -i examples/argon_nve.toml -o run.html
 ```
 
-Open `run.html` in a desktop browser. If you already installed the CLI from this
-checkout, use `modena workbench -i examples/argon_nve.toml -o run.html`.
-Rebuild after changing any viewer asset. The output must be a new HTML file.
-Its parent directory must exist. Relative report paths start in the working
-directory. Simulation inputs resolve relative to the TOML file.
+This runs the input to completion. Open the new HTML file in a browser.
+The separate [batch example](../../../examples/argon_nve.toml) uses wider
+output intervals and produces 21 frames and 201 samples over 2,000 steps.
+A relative report path starts in the working directory. The parent directory
+must exist. The CLI refuses to overwrite a report. Simulation input paths
+resolve relative to the TOML file.
 
-The example runs 256 argon particles for 2,000 NVE steps. Expect 21 frames
-and 201 thermodynamic samples, including step zero. For smoother playback,
-copy the TOML and set `trajectory_every = 10` and `log_every = 5` under
-`[run]`. That records 201 frames and 401 samples with the same integration step.
+An offline report contains the viewer, sampled positions, measurements,
+input stem, element labels, run details and license. It works without a server.
+Review the data before sharing and only open reports from trusted sources.
+To inspect existing files, choose **Open** in an offline report and select
+an XYZ trajectory and its optional matching CSV. Select the run name to
+return to the original data.
 
-The command performs a new run. It reads any requested restart but disables
-configured trajectory, log, pressure and checkpoint writers. Existing files
-stay untouched. To inspect a finished XYZ trajectory, choose **Open** in any
-report and add its matching thermodynamic CSV. Select the run name to restore
-the embedded data. Only open HTML from trusted sources. Reports contain the
-sampled positions, measurements, input stem, element labels and run details.
-Review them before sharing.
 
 ## Follow motion and inspect the measurements
 
@@ -49,17 +104,17 @@ Review them before sharing.
    a measurement only for an exact step match. **Range** applies an inclusive
    window to the analysis and exports. Playback covers the whole trajectory.
 5. **Export** saves the selected series, bins or radial shells as CSV, a
-   summary with the method and selection as JSON, or the full visible time
-   step as a plain XYZ file. The XYZ snapshot contains all particles even
+   summary with the method and selection as JSON, or the current recorded
+   frame as a plain XYZ file. The XYZ snapshot contains all particles even
    in isolation mode. It does not preserve velocities or checkpoint state.
 
-## Follow a separate simulation
+## Follow a separate simulation from an offline report
 
 In another terminal, run `modena run -i examples/argon_nve.toml` using a
 configuration with both output writers enabled. The stock example finishes
 quickly. A longer run gives more time to attach.
 
-In the open report choose **Live** in desktop Chrome or Edge where
+In an offline report choose **Live** in desktop Chrome or Edge where
 `showOpenFilePicker` is available. For this example choose reduced units and
 enter **6.7184** for the cube length. Select the growing XYZ and optional CSV
 together once the first XYZ frame has been written. The viewer requests
@@ -72,13 +127,14 @@ are unchanged. File truncation or a changed segment stops the connection.
 Open a new segment separately. CSV buffers can flush after XYZ frames.
 **Pause view** lets incoming data accumulate. **Jump to latest** catches up.
 **Disconnect** stops file monitoring. These controls never pause or stop the
-engine. The HTML report itself is written at the end of a run.
+engine.
 
 ## Data and limits
 
-- The CLI uses `Simulation::from_config_without_outputs` and `run_streaming`.
-  It takes the initial positions before integration and the initial timestamp
-  from `Thermo`. Subsequent `Frame` and `Thermo` events keep their global steps,
+- The CLI uses `Simulation::from_config_without_outputs` in both modes.
+  Live sessions use `run_controlled` and offline runs use `run_streaming`.
+  The initial coordinates and time come from `trajectory_snapshot`.
+  Subsequent `Frame` and `Thermo` events keep their global steps,
   including for resumed runs. The last integration step may fall between
   stored frames or samples. No frame is interpolated.
 - **Data source** shows the run seed, ensemble, strides, pressure convention
@@ -112,23 +168,30 @@ engine. The HTML report itself is written at the end of a run.
   million particle positions across frames and 150,000 thermodynamic samples.
   Imported files together must fit in 40 MiB and XYZ in 1.3 million lines.
   Larger runs need shorter segments or wider output strides.
-- The command uses the CPU runner. It does not expose resident GPU or MPI
-  execution, solver controls, a direct event socket or ART-MTS diagnostics.
+- Live Workbench uses the CPU runner. Resident GPU and MPI execution are
+  outside this interface.
 
 ## Tests
 
 Run these from the repository root. Node 20+ is used only for the parser and
-math tests. The optional end-to-end test uses Python 3.10+ with Playwright and
+math tests. The optional end-to-end tests use Python 3.10+ with Playwright and
 Chromium. Set `CHROMIUM_PATH` for an existing browser executable.
 
 ```sh
+cargo test --locked -p modena-core --test controlled_run
 cargo test --locked -p modena-cli --test workbench
 node --test crates/modena-cli/workbench/tests/*.cjs
 cargo build --locked --release --bin modena
 python3 crates/modena-cli/workbench/tests/browser.py target/release/modena
+python3 crates/modena-cli/workbench/tests/live.py target/release/modena
 ```
 
-The browser test runs both CLI commands on the same short argon input in a
+The live test launches real loopback sessions. It checks single-step previews,
+pause and resume, replay across multiple event batches, early stop and
+offline downloads. It compares all frames, thermodynamic records and native
+metadata from a completed session against the offline CLI.
+
+The file-based browser test runs both CLI commands on the same short argon input in a
 temporary directory, checks the samples against the text files, independently
 calculates statistics, distances and shell counts, then exercises exports
 and file following. It simulates the browser file picker and growing file

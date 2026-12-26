@@ -25,14 +25,20 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Run the CPU simulation and save one offline interactive HTML report.
+    /// Launch MODENA Workbench, the official graphical interface, or save an offline report.
     Workbench {
         /// Simulation TOML. Configured log, trajectory and checkpoint outputs are disabled.
         #[arg(short, long)]
         input: PathBuf,
-        /// New HTML file, relative to the current directory. Never overwritten.
+        /// Serve an interactive session on 127.0.0.1 (the default without -o).
+        #[arg(long, conflicts_with = "output")]
+        live: bool,
+        /// Port for a live session. The default selects an available port automatically.
+        #[arg(long, conflicts_with = "output")]
+        port: Option<u16>,
+        /// Run to completion and write a new offline HTML file without a server.
         #[arg(short, long)]
-        output: PathBuf,
+        output: Option<PathBuf>,
     },
     /// Evaluate one strict Angstrom/eV native LJ JSON snapshot from stdin.
     Snapshot,
@@ -66,7 +72,15 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
 
     match cli.command {
-        Command::Workbench { input, output } => workbench::run(&input, &output)?,
+        Command::Workbench {
+            input,
+            output,
+            port,
+            ..
+        } => match output {
+            Some(path) => workbench::run(&input, &path)?,
+            None => workbench::serve(&input, port.unwrap_or(0))?,
+        },
         Command::Snapshot => {
             use modena_core::snapshot::{evaluate_lj_snapshot, LjSnapshot, MAX_SNAPSHOT_BYTES};
             let mut bytes = Vec::new();

@@ -1267,3 +1267,256 @@ body.full .label,
 body.full #call {
   display: none;
 }
+
+/* Direct engine sessions have their own controls above the recording. */
+#simulation {
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+.runBar,
+.runTitle,
+.runControls,
+.runRate,
+.runStatus,
+#runReport {
+  display: flex;
+  align-items: center;
+}
+.runBar {
+  padding: 0 var(--pad);
+  min-height: 63px;
+  gap: clamp(12px, 2vw, 36px);
+}
+.runTitle {
+  gap: 12px;
+}
+.runTitle h2 {
+  font-size: 14px;
+}
+.runTitle svg,
+#runStep {
+  color: var(--teal);
+}
+#runState {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 72px;
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 550;
+}
+#runState::before {
+  content: "";
+  height: 8px;
+  width: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+:is([data-state="ready"], [data-state="running"], [data-state="completed"]) #runState {
+  color: var(--teal);
+}
+[data-state="running"] #runState::before {
+  box-shadow: 0 0 0 4px #b7e7db;
+}
+[data-state="paused"] #runState {
+  color: #98601a;
+}
+#runStop,
+[data-state="failed"] #runState,
+[data-state="offline"] #runState,
+[data-state="reconnecting"] #runState {
+  color: #a0373f;
+}
+.runControls {
+  gap: 8px;
+}
+.runRate,
+.runStatus {
+  font-size: 13px;
+  gap: 10px;
+  color: var(--sub);
+}
+.runRate {
+  margin-left: 8px;
+}
+.runRate select {
+  color: var(--ink);
+}
+.runBar svg {
+  width: 16px;
+  height: 16px;
+}
+#runToggle {
+  min-width: 100px;
+}
+#runStop svg {
+  fill: currentColor;
+}
+.runStatus {
+  margin-left: auto;
+  flex: 1;
+  min-width: 0;
+  max-width: 420px;
+}
+.runStatus > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#runProgress {
+  display: block;
+  min-width: 24px;
+  flex: 1;
+  height: 6px;
+  border: none;
+  appearance: none;
+  border-radius: 6px;
+  background: #dae6e4;
+  overflow: hidden;
+}
+#runProgress::-webkit-progress-bar {
+  background: #dae6e4;
+}
+#runProgress::-webkit-progress-value {
+  background: var(--teal);
+}
+#runProgress::-moz-progress-bar {
+  background: var(--teal);
+}
+#runReport {
+  padding: 0 13px;
+  gap: 7px;
+  min-height: 36px;
+  border-radius: 7px;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 550;
+}
+#runIssue {
+  color: #863635;
+  padding: 8px var(--pad);
+  background: #fff0ec;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+#runPreview {
+  width: fit-content;
+  margin-top: 5px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #342a1de6;
+  font-size: 12px;
+  color: #ffdc96;
+}
+.session #help {
+  display: flex;
+}
+.session #choose:disabled {
+  opacity: 1;
+  pointer-events: none;
+}
+.session #choose svg,
+body.full #simulation {
+  display: none;
+}
+@media (min-width: 851px) {
+  body.session main {
+    height: calc(100dvh - 162px);
+    min-height: 600px;
+  }
+  .session:not([data-section="analysis"]) main {
+    grid-template-rows: minmax(0, 1fr) clamp(211px, 29vh, 355px);
+  }
+}
+@media (max-width: 1150px) {
+  .runTitle h2,
+  .runRate span {
+    display: none;
+  }
+  .runBar {
+    gap: 12px;
+  }
+  .runControls {
+    gap: 6px;
+  }
+  .runBar button {
+    padding-inline: 9px;
+    gap: 5px;
+  }
+  .runRate {
+    margin: 0;
+  }
+  #runToggle {
+    min-width: 88px;
+  }
+}
+@media (max-width: 850px) {
+  .runBar {
+    flex-wrap: wrap;
+    padding: 10px 13px;
+    gap: 9px 14px;
+  }
+  .runControls,
+  #runReport {
+    order: 3;
+  }
+  .runControls {
+    width: 100%;
+  }
+  .runRate {
+    margin-left: auto;
+  }
+  .runStatus {
+    max-width: none;
+  }
+  .runTitle h2,
+  .runRate span {
+    display: flex;
+  }
+}
+@media (max-width: 575px) {
+  .runTitle h2,
+  .runRate span,
+  .runControls button:not(#runToggle) svg {
+    display: none;
+  }
+  .runBar button,
+  .runRate select,
+  .runStatus,
+  #runState {
+    font-size: 12px;
+  }
+  .runStatus {
+    order: 4;
+    flex-basis: 100%;
+  }
+  #runFollow {
+    margin-left: auto;
+  }
+  .runControls {
+    gap: 5px;
+  }
+  #runToggle {
+    min-width: 81px;
+  }
+  .runRate select {
+    padding-left: 6px;
+    padding-right: 21px;
+    background-position: right 4px center;
+  }
+  #runReport {
+    justify-content: center;
+    width: 100%;
+  }
+}
+@media (max-width: 375px) {
+  .runBar button {
+    padding-inline: 6px;
+  }
+  .runControls button svg {
+    display: none;
+  }
+  #runToggle {
+    min-width: 65px;
+  }
+}

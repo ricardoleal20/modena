@@ -29,7 +29,8 @@ let D,
     other = -1,
     measuring = false,
     isolated = false,
-    watch = null;
+    watch = null,
+    runSession = null;
 let metric = "temperature",
     mode = "line",
     lower = null,
@@ -189,10 +190,15 @@ function focusView() {
     if (!full && section === "list") atomTable();
     else plot();
 }
-function sync(rebuild = false) {
+// A step between output frames can be inspected without turning it into a
+// recorded sample. The plot, export and timeline always use D.frames[fi].
+function displayedFrame() {
+    return runSession?.following && runSession.preview ? runSession.preview : D.frames[fi];
+}
+function sync(rebuild = false, keepPage = false) {
     const f = D.frames[fi],
         n = D.frames.length,
-        p = f.p;
+        p = displayedFrame().p;
     $("scrub").max = n - 1;
     $("scrub").value = fi;
     fillTrack($("scrub"));
@@ -233,21 +239,27 @@ function sync(rebuild = false) {
         $("source").textContent = watch.following ? "Following" : "Reviewing";
         $("follow").textContent = watch.following ? "Pause view" : "Jump to latest";
     }
-    if (rebuild || metric === "rdf") compute();
+    if (runSession) runSession.updateView();
+    if (rebuild || metric === "rdf") compute(keepPage);
     if (section === "list" && !document.body.classList.contains("full")) atomTable();
     else plot();
     render();
 }
 function jump(i, manual = true) {
-    if (manual) halt();
+    if (manual) {
+        halt();
+        if (runSession) runSession.following = false;
+    }
     fi = clamp(i, 0, D.frames.length - 1);
     sync();
 }
 function playState() {
     const run = playing || watch?.following;
+    const action = run ? "Pause" : "Play";
+    const label = runSession ? action + " recorded frames" : run ? "Pause view" : "Play";
     $("play").innerHTML = icon(run ? "pause" : "play");
-    $("play").title = run ? "Pause view (Space)" : "Play (Space)";
-    $("play").ariaLabel = run ? "Pause view" : "Play";
+    $("play").title = label + " (Space)";
+    $("play").ariaLabel = label;
 }
 function halt() {
     playing = false;
@@ -262,6 +274,7 @@ function toggle() {
         return;
     }
     if (D.frames.length === 1) return;
+    if (runSession) runSession.following = false;
     if (fi === D.frames.length - 1) jump(0);
     playing = true;
     playState();
@@ -278,7 +291,7 @@ function toggle() {
 }
 function atomTable() {
     const kw = $("filter").value.trim().toLowerCase().replace("#", ""),
-        p = D.frames[fi].p;
+        p = displayedFrame().p;
     let html =
         "<table><thead><tr><th>Particle</th><th>Element</th>" +
         ["X", "Y", "Z"].map((k) => "<th>" + k + " (" + unit("x") + ")</th>").join("") +

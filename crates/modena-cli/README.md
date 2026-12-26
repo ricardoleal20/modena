@@ -37,16 +37,20 @@ preserve pressure history.
 
 ## Workbench
 
+MODENA Workbench is the official graphical interface. The first command
+launches a private local session. The second produces an offline report.
+
 ```sh
+modena workbench -i examples/workbench/argon.toml
 modena workbench -i examples/argon_nve.toml -o run.html
 ```
 
-Open the resulting HTML file in a modern browser. Workbench runs the CPU
-simulation with the configured output writers disabled. It requires a new
-`.html` path relative to the current directory. The report contains sampled
-frames and thermodynamics, a full-rate energy diagnostic summary and the viewer.
-See the [Workbench guide](workbench/README.md) for live file monitoring,
-limitations, units and test instructions.
+Open the printed URL and select **Start**. Use **Step** while ready or paused
+to advance Rust once. **Stop** ends integration and leaves the report
+available to download. Ctrl+C closes the session. Pass `--port 8765` to pick
+the loopback port. In report mode `-o` must point to a new HTML file relative
+to the working directory. Both modes disable configured output writers.
+See the [Workbench guide](workbench/README.md) for details and tests.
 
 ## Resident GPU velocity Verlet
 

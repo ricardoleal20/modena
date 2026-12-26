@@ -29,23 +29,30 @@ configure runs or MCP to expose tools to a local client.
 
 ## MODENA Workbench
 
-From this checkout with Rust 1.90 or newer, launch the
-[live argon example](examples/workbench/argon.toml).
+With the CLI installed from this checkout, run
 
-```bash
-cargo run --locked --release --bin modena -- workbench -i examples/workbench/argon.toml
+```sh
+modena workbench
 ```
 
-Open the private loopback URL printed in the terminal. Press **Start** to
-begin, **Pause** to hold the engine, and **Step** to advance exactly once.
-Inspect older frames while the simulation continues and choose **Follow
-latest** to catch up. After **Stop** or completion, **Download report**
-saves the recorded trajectory and analysis as an offline HTML file.
-Press Ctrl+C in the terminal to close the session.
+Your default browser opens **New simulation**. Pick **Quick run · NVE**,
+rotate the FCC preview and choose **Run simulation**. Rust starts immediately.
+Use **Pause** and **Step** to inspect the next integration step. After **Stop**
+or completion, choose **Download report** to save the results, then **New
+simulation** to change the settings. Keep the terminal open until you finish.
 
-To generate a report without starting a server, add `-o run.html`.
-See the [Workbench guide](crates/modena-cli/workbench/README.md) for example
-counts, controls, live file monitoring, and sampling limits.
+From the repository root with Rust 1.90+, you can also launch without installing.
+
+```sh
+cargo run --locked --release --bin modena -- workbench
+```
+
+Use `--no-open` to print the private loopback URL without opening a browser.
+To load an [existing input](examples/workbench/argon.toml), use
+`modena workbench -i examples/workbench/argon.toml`, open the printed URL
+and press **Start**. Add `-o run.html` to generate an offline report directly.
+See the [Workbench guide](crates/modena-cli/workbench/README.md) for the
+builder's scope, simulation controls and sampling limits.
 
 ## Why explore MODENA?
 

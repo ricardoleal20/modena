@@ -3,8 +3,8 @@
 Run from the repository root after building the CLI:
     python crates/modena-cli/workbench/tests/live.py target/release/modena
 
-Set CHROMIUM_PATH to use a system Chromium. The two sessions and offline reference
-all use the compiled CPU engine.
+Set CHROMIUM_PATH to use a system Chromium. The builder, live sessions and offline
+references all use the compiled CPU engine.
 """
 
 import argparse
@@ -20,12 +20,13 @@ from playwright.sync_api import expect, sync_playwright
 
 
 @contextmanager
-def session(binary, folder, *flags):
+def session(binary, folder, *flags, builder=False):
     """Discover the CLI's ephemeral port and reap the listener even on assertion failure."""
     log = folder / "server.log"
+    source = ["--no-open"] if builder else ["-i", "input.toml"]
     with log.open("wb") as output:
         process = subprocess.Popen(
-            [binary, "workbench", "-i", "input.toml", *flags], cwd=folder, stdout=output
+            [binary, "workbench", *source, *flags], cwd=folder, stdout=output
         )
         try:
             deadline = time.monotonic() + 20
@@ -149,7 +150,67 @@ def check_run(page, binary, folder, exercise, *flags):
     return live
 
 
+def check_builder(page, binary, folder):
+    # Start in an empty directory. No input file or second Start click is needed.
+    desktop = page.viewport_size
+    with session(binary, folder, builder=True) as url:
+        page.goto(url)
+        expect(page.locator("#preset")).to_have_value("argon")
+        expect(page.locator("#atoms")).to_have_text("256")
+        expect(page.locator("#frames")).to_have_text("451")
+        expect(page.locator("#thermostat")).to_be_hidden()
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.fill("input[name=cells]", "2")
+        page.click("#run")
+        expect(page.locator("#issue")).to_contain_text("half the box")
+        expect(page.locator("input[name=cutoff]")).to_have_attribute("aria-invalid", "true")
+        assert page.url == url
+
+        page.select_option("#preset", "thermostat")
+        expect(page.locator("select[name=ensemble]")).to_have_value("nvt")
+        expect(page.locator("#thermostat")).to_be_visible()
+        for key, value in (
+            ("cells", "3"), ("seed", "17"), ("target_temperature", "1.2"),
+            ("gamma", "0.75"), ("steps", "50"), ("trajectory_every", "5"),
+        ):
+            page.fill(f"input[name={key}]", value)
+        expect(page.locator("#atoms")).to_have_text("108")
+        expect(page.locator("#frames")).to_have_text("11")
+        with page.expect_download() as download:
+            page.click("#download")
+        download.value.save_as(folder / "settings.toml")
+        page.click("#run")
+        expect(page.locator("#runState")).to_have_text("Completed", timeout=30000)
+        expect(page.locator("#runStep")).to_have_text("50")
+        live = samples(page)
+        assert live["native"]["ensemble"] == "nvt" and live["native"]["seed"] == "17"
+        assert [f["step"] for f in live["frames"]] == list(range(0, 51, 5))
+        assert [r["step"] for r in live["rows"]] == list(range(0, 51, 2))
+        first_run = page.url
+
+        page.click("#runNew")
+        expect(page.locator("#return")).to_be_visible()
+        expect(page.locator("input[name=gamma]")).to_have_value("0.75")
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.select_option("#preset", "quick")
+        expect(page.locator("#thermostat")).to_be_hidden()
+        assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+        page.click("#run")
+        expect(page.locator("#runState")).to_have_text("Completed", timeout=30000)
+        assert page.url != first_run
+        assert page.evaluate("D.native.ensemble") == "nve"
+        page.set_viewport_size(desktop)
+
+    # Reproduce the stochastic trajectory exactly from the downloaded settings.
+    subprocess.run(
+        [binary, "workbench", "-i", "settings.toml", "-o", "replay.html"], cwd=folder, check=True
+    )
+    page.goto((folder / "replay.html").as_uri())
+    assert samples(page) == live
+
+
 def verify(page, binary, folder):
+    check_builder(page, binary, folder)
     deck = Path("examples/argon_nve.toml").read_text(encoding="utf-8")
     for key, value in (("steps", 200), ("trajectory_every", 2), ("log_every", 5)):
         deck, count = re.subn(rf"(?m)^{key}\s*=\s*\d+", f"{key} = {value}", deck)
@@ -178,7 +239,7 @@ def main():
             page.set_default_timeout(10000)
             verify(page, args.binary.resolve(), Path(tmp).resolve())
             assert not errors, errors
-            print("OK direct streaming, solver controls, replay, reports and offline parity")
+            print("OK browser setup, TOML replay, streaming, solver controls and offline parity")
         finally:
             browser.close()
 

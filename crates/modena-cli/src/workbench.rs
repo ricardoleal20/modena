@@ -1,5 +1,6 @@
 //! MODENA Workbench. Both live and offline paths consume the same CPU events.
 
+mod config;
 mod http;
 mod session;
 pub use http::serve;
@@ -87,7 +88,20 @@ fn prepare(input: &Path) -> Result<(Simulation, Report)> {
     let config = InputConfig::from_path(input)
         .with_context(|| format!("failed to read input file {}", input.display()))?;
     let base_dir = input.parent().unwrap_or_else(|| Path::new("."));
-    let sim = Simulation::from_config_without_outputs(&config, base_dir)?;
+    let name = input
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    prepare_config(&config, base_dir, name)
+}
+
+fn prepare_config(
+    config: &InputConfig,
+    base_dir: &Path,
+    name: String,
+) -> Result<(Simulation, Report)> {
+    let sim = Simulation::from_config_without_outputs(config, base_dir)?;
     let spec = &config.run;
     let start = sim.current_step();
     let end = start
@@ -120,11 +134,7 @@ fn prepare(input: &Path) -> Result<(Simulation, Report)> {
         "invalid initial Workbench geometry"
     );
     let report = Report {
-        name: input
-            .file_stem()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned(),
+        name,
         units: meta.output_units,
         cube,
         symbols,
@@ -228,12 +238,21 @@ impl Report {
     }
 }
 
+macro_rules! asset {
+    ($name:literal) => {
+        include_str!(concat!("../workbench/src/", $name))
+    };
+}
+
+fn setup_page() -> String {
+    asset!("setup.html")
+        .replace("@logo", asset!("icon.txt").trim())
+        .replace("@style", asset!("setup.css"))
+        .replace("@icons", asset!("icons.js"))
+        .replace("@script", asset!("setup.js"))
+}
+
 fn page(live: bool) -> String {
-    macro_rules! asset {
-        ($name:literal) => {
-            include_str!(concat!("../workbench/src/", $name))
-        };
-    }
     asset!("index.html")
         .replace("@connect", if live { "connect-src 'self';" } else { "" })
         .replace("@interactive", if live { "true" } else { "false" })

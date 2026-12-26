@@ -1278,6 +1278,7 @@ body.full #call {
 .runControls,
 .runRate,
 .runStatus,
+#runNew,
 #runReport {
   display: flex;
   align-items: center;
@@ -1383,7 +1384,7 @@ body.full #call {
 #runProgress::-moz-progress-bar {
   background: var(--teal);
 }
-#runReport {
+.runBar a {
   padding: 0 13px;
   gap: 7px;
   min-height: 36px;
@@ -1391,6 +1392,10 @@ body.full #call {
   text-decoration: none;
   font-size: 13px;
   font-weight: 550;
+  white-space: nowrap;
+}
+#runNew {
+  color: var(--ink);
 }
 #runIssue {
   color: #863635;
@@ -1457,7 +1462,7 @@ body.full #simulation {
     gap: 9px 14px;
   }
   .runControls,
-  #runReport {
+  .runBar a {
     order: 3;
   }
   .runControls {
@@ -1504,9 +1509,9 @@ body.full #simulation {
     padding-right: 21px;
     background-position: right 4px center;
   }
-  #runReport {
+  .runBar a {
     justify-content: center;
-    width: 100%;
+    flex: 1 1 auto;
   }
 }
 @media (max-width: 375px) {

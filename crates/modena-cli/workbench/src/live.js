@@ -137,6 +137,7 @@ if (embedded.live === true) {
             events.close();
             bar.querySelector(".runControls").hidden = true;
             $("runReport").hidden = state === "failed";
+            $("runNew").hidden = !/\/run\/\d+\/$/.test(location.pathname);
             showIssue(packet.error || "");
         }
         controls();

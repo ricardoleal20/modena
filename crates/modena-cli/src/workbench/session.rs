@@ -218,6 +218,10 @@ impl Session {
         true
     }
 
+    pub fn finished(&self) -> bool {
+        self.lock().state.finished()
+    }
+
     pub fn page(&self) -> Arc<str> {
         self.lock().initial_page.as_ref().unwrap().clone()
     }

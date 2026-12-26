@@ -37,7 +37,7 @@ impl Case {
         let path = std::env::temp_dir().join(format!(
             "modena-workbench-{}-{}",
             std::process::id(),
-            std::thread::current().name().unwrap()
+            std::thread::current().name().unwrap().replace(':', "-")
         ));
         fs::create_dir(&path).unwrap();
         Self(path)
@@ -189,10 +189,16 @@ mod live {
     impl Client {
         fn open(case: &Case) -> Self {
             std::fs::write(case.0.join("input.toml"), DECK).unwrap();
+            Self::launch(case, &["-i", "input.toml", "--port", "0"])
+        }
+
+        fn launch(case: &Case, flags: &[&str]) -> Self {
             let mut process = Process(
                 Command::new(env!("CARGO_BIN_EXE_modena"))
                     .current_dir(&case.0)
-                    .args(["workbench", "-i", "input.toml", "--port", "0"])
+                    .arg("workbench")
+                    .args(flags)
+                    .env("PATH", &case.0)
                     .stdout(Stdio::piped())
                     .spawn()
                     .unwrap(),
@@ -217,11 +223,15 @@ mod live {
         }
 
         fn exchange(&self, request: &str, expected: u16) -> String {
+            self.request(&format!("{request}\r\n"), expected)
+        }
+
+        fn request(&self, request: &str, expected: u16) -> String {
             let mut socket = TcpStream::connect(&self.host).unwrap();
             socket
                 .set_read_timeout(Some(Duration::from_secs(5)))
                 .unwrap();
-            write!(socket, "{request}\r\n").unwrap();
+            socket.write_all(request.as_bytes()).unwrap();
             let mut response = String::new();
             socket.read_to_string(&mut response).unwrap();
             let status = response.lines().next().unwrap();
@@ -240,6 +250,14 @@ mod live {
                 ),
                 status,
             )
+        }
+
+        fn submit(&self, route: &str, body: &str, expected: u16) -> String {
+            let request = format!(
+                "POST {}{route} HTTP/1.1\r\nHost: {}\r\nOrigin: http://{}\r\nX-Modena-Workbench: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                self.path, self.host, self.host, body.len()
+            );
+            self.request(&request, expected)
         }
 
         fn command(&self, command: &str, status: u16) {
@@ -312,5 +330,118 @@ mod live {
         assert_eq!(packet["conservation"]["diagnostics"]["samples"], 6);
         assert!(!case.0.join("out.xyz").exists());
         assert!(!case.0.join("out.csv").exists());
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn default_launch_opens_the_private_url_and_survives_launcher_failure() {
+        use std::os::unix::fs::PermissionsExt;
+        let case = Case::new();
+        let opener = case.0.join("xdg-open");
+        std::fs::write(&opener, "#!/bin/sh\nprintf '%s' \"$1\" > opened\nexit 1\n").unwrap();
+        std::fs::set_permissions(opener, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let c = Client::launch(&case, &[]);
+        let url = format!("http://{}{}", c.host, c.path);
+        let opened = case.0.join("opened");
+        for _ in 0..200 {
+            if std::fs::read_to_string(&opened).ok().as_ref() == Some(&url) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(std::fs::read_to_string(opened).unwrap(), url);
+        assert!(c.get("", "", 200).contains("New simulation"));
+    }
+
+    #[test]
+    fn reporting_requires_input_and_never_opens_the_builder() {
+        let case = Case::new();
+        for args in [
+            &["-o", "result.html"][..],
+            &["-i", "input.toml", "-o", "result.html", "--no-open"],
+        ] {
+            let result = Command::new(env!("CARGO_BIN_EXE_modena"))
+                .current_dir(&case.0)
+                .arg("workbench")
+                .args(args)
+                .output()
+                .unwrap();
+            assert_eq!(result.status.code(), Some(2));
+            assert!(!case.0.join("result.html").exists());
+        }
+    }
+
+    #[test]
+    fn builder_rejects_untrusted_requests_and_unsupported_fields() {
+        let case = Case::new();
+        let c = Client::launch(&case, &["--no-open"]);
+        let post = format!("POST {}runs HTTP/1.1\r\nHost: {}\r\n", c.path, c.host);
+        let origin = format!("Origin: http://{}\r\n", c.host);
+        let header = "X-Modena-Workbench: 1\r\n";
+        c.exchange(&format!("{post}{origin}"), 403);
+        c.exchange(&format!("{post}{header}"), 403);
+        c.exchange(&format!("{post}{header}Origin: null\r\n"), 403);
+        c.exchange(
+            &format!("{post}{origin}{header}Content-Type: text/plain\r\n"),
+            415,
+        );
+        let json = format!("{post}{origin}{header}Content-Type: application/json\r\n");
+        c.exchange(&format!("{json}Content-Length: 4097\r\n"), 413);
+        c.exchange(&format!("{json}Transfer-Encoding: chunked\r\n"), 400);
+        c.exchange(
+            &format!("{json}Content-Length: 0\r\nContent-Length: 0\r\n"),
+            400,
+        );
+        c.submit("runs", "{", 422);
+        c.submit("config", r#"{"trajectory_file":"out.xyz"}"#, 422);
+        assert!(c.get("current", "", 200).ends_with("{}"));
+        assert_eq!(std::fs::read_dir(&case.0).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn one_active_simulation_and_distinct_run_urls() {
+        let case = Case::new();
+        let mut c = Client::launch(&case, &["--no-open"]);
+        let form = serde_json::json!({
+            "ensemble":"nve", "cells":3, "lattice_constant":1.6796,
+            "sigma":1, "epsilon":1, "cutoff":2.5, "dt":0.005,
+            "steps":10000, "initial_temperature":0.8, "seed":42,
+            "trajectory_every":10, "log_every":5
+        })
+        .to_string();
+        let download = c.submit("config", &form, 200);
+        let toml = download.split_once("\r\n\r\n").unwrap().1;
+        modena_core::InputConfig::from_str(toml).unwrap();
+        assert!(c.get("current", "", 200).ends_with("{}"));
+        assert!(c.submit("runs", &form, 201).contains("run/1/"));
+        assert!(c.submit("runs", &form, 409).contains("run/1/"));
+        let root = c.path.clone();
+        c.path.push_str("run/1/");
+        // Wait for the engine to acknowledge the automatic start.
+        let mut events = TcpStream::connect(&c.host).unwrap();
+        events
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        write!(
+            events,
+            "GET {}events HTTP/1.1\r\nHost: {}\r\n\r\n",
+            c.path, c.host
+        )
+        .unwrap();
+        assert!(BufReader::new(events)
+            .lines()
+            .map_while(Result::ok)
+            .any(|line| line.contains(r#""state":"running""#)));
+        c.command("stop", 204);
+        assert!(c.get("events", "", 200).contains(r#""state":"stopped""#));
+        c.path = root;
+        c.submit("runs", "{}", 422);
+        c.get("run/1/report", "", 200);
+        assert!(c.submit("runs", &form, 201).contains("run/2/"));
+        c.get("run/1/", "", 410);
+        c.get("run/1/events", "", 404);
+        c.submit("run/1/control/stop", "", 404);
+        assert!(c.get("current", "", 200).contains("run/2/"));
+        assert_eq!(std::fs::read_dir(&case.0).unwrap().count(), 0);
     }
 }

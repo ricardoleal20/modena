@@ -40,7 +40,20 @@ extension point a NequIP/MACE-style model will use.
 ### Workbench and the integration loop
 
 [Workbench](crates/modena-cli/workbench/README.md) owns one CPU simulation
-per live session. The solver thread calls `Simulation::run_controlled`,
+at a time. Without an input file, the CLI binds a private loopback URL and
+invokes the desktop browser launcher with that URL as a single argument.
+The embedded setup form posts at most 4 KiB of JSON to the same origin.
+Rust accepts a fixed set of numeric parameters and an ensemble selection.
+It validates sampling budgets and builds a reduced-unit FCC argon input via
+`Simulation::builder`. The same configuration feeds TOML downloads and the
+CPU runner. Only the CLI can supply paths or select another model.
+
+The builder serializes run creation and assigns a fresh URL to each run.
+An active or paused simulation blocks replacement. A successful new run
+replaces the previous recording in memory. Stale tabs cannot control it.
+The file-based mode retains the original one-run URL and waits for Start.
+
+The solver thread calls `Simulation::run_controlled`,
 which shares the streaming integration loop. A synchronous callback before
 each step waits for permission, grants a step, or ends the run cleanly. The
 integrator, stochastic state and energy monitor stay alive across pauses.

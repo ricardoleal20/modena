@@ -27,9 +27,12 @@ struct Cli {
 enum Command {
     /// Launch MODENA Workbench, the official graphical interface, or save an offline report.
     Workbench {
-        /// Simulation TOML. Configured log, trajectory and checkpoint outputs are disabled.
+        /// Load an existing TOML instead of opening the simulation builder.
         #[arg(short, long)]
-        input: PathBuf,
+        input: Option<PathBuf>,
+        /// Print the builder URL without launching a browser.
+        #[arg(long, conflicts_with = "output")]
+        no_open: bool,
         /// Serve an interactive session on 127.0.0.1 (the default without -o).
         #[arg(long, conflicts_with = "output")]
         live: bool,
@@ -37,7 +40,7 @@ enum Command {
         #[arg(long, conflicts_with = "output")]
         port: Option<u16>,
         /// Run to completion and write a new offline HTML file without a server.
-        #[arg(short, long)]
+        #[arg(short, long, requires = "input")]
         output: Option<PathBuf>,
     },
     /// Evaluate one strict Angstrom/eV native LJ JSON snapshot from stdin.
@@ -76,10 +79,11 @@ fn main() -> Result<()> {
             input,
             output,
             port,
+            no_open,
             ..
         } => match output {
-            Some(path) => workbench::run(&input, &path)?,
-            None => workbench::serve(&input, port.unwrap_or(0))?,
+            Some(path) => workbench::run(&input.context("report requires --input")?, &path)?,
+            None => workbench::serve(input.as_deref(), port.unwrap_or(0), no_open)?,
         },
         Command::Snapshot => {
             use modena_core::snapshot::{evaluate_lj_snapshot, LjSnapshot, MAX_SNAPSHOT_BYTES};

@@ -126,8 +126,9 @@ behind flags so the default build needs no native MPI/GPU runtime.
 ## Graphical interface
 
 [MODENA Workbench](crates/modena-cli/workbench/README.md) is the official
-graphical interface for CPU simulations. It provides direct Rust streaming,
-step-boundary controls, trajectory analysis and standalone reports.
+graphical interface for CPU simulations. It provides browser-based setup
+for NVE and NVT argon runs, direct Rust streaming, step-boundary controls,
+trajectory analysis and standalone reports.
 CLI, Rust, Python and MCP remain available for automation and embedding.
 
 ## Non-goals (for now)

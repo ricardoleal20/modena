@@ -5,7 +5,47 @@ control a CPU simulation from a local browser. A standalone report gives you
 the same trajectory and analysis tools after the engine exits. Both modes
 use the Rust CLI and require no JavaScript build step.
 
-## Start a live simulation
+## Create a simulation in the browser
+
+Install from this checkout once with Rust 1.90 or newer, then launch from any directory.
+
+```sh
+cargo install --locked --path crates/modena-cli
+modena workbench
+```
+
+The CLI opens **New simulation** in your default browser. Keep the terminal
+running. If the browser does not open, use the private URL printed in the
+terminal. Pass `--no-open` to skip the launcher. The interface is embedded
+in the CLI and uses no external services.
+
+1. Pick **Quick run · NVE** for a short first run, **Argon · NVE** for the
+   [standard example](../../../examples/workbench/argon.toml) or
+   **Argon · NVT** for a thermostatted run.
+2. Choose the number of FCC unit cells per axis and the lattice constant.
+   Drag the preview to rotate the initial structure. A cube with `n` cells
+   per axis has `4n³` atoms. The preview fits the box to the canvas.
+3. Set the Lennard–Jones parameters, initial temperature, time step, seed,
+   total steps and sampling intervals. Check the predicted frame count and
+   simulated time. **Download TOML** saves a reusable input at any time.
+4. Choose **Run simulation**. Integration starts automatically. Use the
+   controls below to pause, advance one step, resume or stop.
+5. Choose **Download report** to keep the results. After the run ends,
+   **New simulation** returns to the setup screen. The browser remembers
+   the form in this tab when session storage is available. Change one
+   parameter and run again. Starting another run replaces the previous
+   in-memory results.
+
+The builder uses cubic periodic FCC argon in reduced units. NVE uses velocity
+Verlet. NVT uses Langevin BAOAB with the selected friction, target temperature
+and the same seed for initialization and the thermostat. The form allows 2
+to 10 cells per axis, 1 to 1,000,000 steps and a cutoff no larger than half
+the box length. The recording limits below also apply. Valid settings can
+still yield unstable dynamics. Check the time step and lattice spacing if
+energies diverge. For other supported models, units, structures and restarts,
+load an existing input.
+
+## Load an existing input
 
 From the repository root with Rust 1.90 or newer, run
 
@@ -36,7 +76,7 @@ includes 451 frames and 901 thermodynamic samples, counting the initial state.
 | **Follow latest** | Return to the newest positions after reviewing earlier frames. |
 | **Download report** | Save a standalone HTML file after completion or an early stop. |
 
-**Try it.** Press **Step** once. The upper counter shows step 1 while the
+**Try it with the loaded file.** Press **Step** once. The upper counter shows step 1 while the
 timeline still shows the initial frame. The preview displays current positions
 without inserting an extra frame or sample. Step again to see the next
 temperature measurement. After step 4 the next recorded frame appears.
@@ -51,19 +91,22 @@ the actual last step at completion or stop.
 
 ### Session lifetime and access
 
-- The CLI serves one input and one run per process. It selects a free local
+- The CLI runs one simulation at a time. It selects a free local
   port unless you specify a port such as `--port 8765`. Keep the entire
   printed URL private. Anyone who can reach that loopback session with its
   URL can see the data and operate the same simulation.
 - The browser receives Server-Sent Events directly from Rust. It sends
   same-origin control requests. No growing XYZ or CSV file is needed.
-  Reopening the URL replays the sampled history. After an interrupted
+  Reopen the printed URL and select **Return to run** to reconnect from
+  the builder. A run URL replays the sampled history. After an interrupted
   connection, the browser resumes from its last received event.
 - Closing the tab leaves the process and running simulation active.
   Download a report before closing the process with Ctrl+C. A process exit
-  discards unsaved session data. Run the command again for a fresh simulation.
-- Select a trusted input. Both modes read the requested structure or restart
-  and disable configured trajectory, log, pressure and checkpoint writers.
+  discards unsaved session data. When using `-i`, run the command again
+  for a fresh simulation.
+- Select a trusted input with `-i`. Live and offline file modes read the
+  requested structure or restart and disable configured trajectory, log,
+  pressure and checkpoint writers.
   Use `modena run` separately when you need those outputs.
 
 ## Generate a report without a live session
@@ -179,17 +222,19 @@ Chromium. Set `CHROMIUM_PATH` for an existing browser executable.
 
 ```sh
 cargo test --locked -p modena-core --test controlled_run
-cargo test --locked -p modena-cli --test workbench
+cargo test --locked -p modena-cli
 node --test crates/modena-cli/workbench/tests/*.cjs
 cargo build --locked --release --bin modena
 python3 crates/modena-cli/workbench/tests/browser.py target/release/modena
 python3 crates/modena-cli/workbench/tests/live.py target/release/modena
 ```
 
-The live test launches real loopback sessions. It checks single-step previews,
+The live test launches real loopback sessions. It creates a custom NVT run,
+replays the downloaded TOML offline and compares every frame, thermodynamic
+record and native metadata field. It then runs the quick preset at mobile
+width. The file-based checks cover single-step previews,
 pause and resume, replay across multiple event batches, early stop and
-offline downloads. It compares all frames, thermodynamic records and native
-metadata from a completed session against the offline CLI.
+offline downloads. They also compare the completed run against the offline CLI.
 
 The file-based browser test runs both CLI commands on the same short argon input in a
 temporary directory, checks the samples against the text files, independently

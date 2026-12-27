@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#100e19"><link rel="icon" href="logo.png">
+<title>CLI reference · MODENA documentation</title>
+<meta name="author" content="Ricardo Leal">
+<meta name="description" content="Check an input, run a simulation or open Workbench. Each command below includes its options and a working example.">
+<link rel="stylesheet" href="site.css"><link rel="stylesheet" href="docs.css"><script defer src="common.js"></script>
+<script defer src="docs.js"></script>
+</head>
+<body data-page="docs" data-guide="cli">
+<a class="skip" href="#main">Skip to content</a><header id="header"></header>
+<main id="main" class="wrap guide">
+<aside class="sidebar">
+ <div class="side">
+  <div class="navtools">
+   <button type="button" id="contents-toggle" aria-expanded="false" aria-controls="contents"><i data-icon="book"></i>Contents</button>
+   <button type="button" id="open-search" aria-haspopup="dialog" aria-keyshortcuts="/ Control+k Meta+k"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.9"/><path d="m16 16 5 5"/></svg>Search docs<kbd>/</kbd></button>
+  </div>
+  <div id="contents">
+   <nav id="chapters" aria-label="Documentation"><a href="docs.html"><i data-icon="book"></i>Quickstart</a>
+<a href="cli.html" aria-current="page"><i data-icon="terminal"></i>CLI reference</a>
+<a href="toml.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>TOML parameters</a>
+<a href="guides.html"><i data-icon="cube"></i>Workbench examples</a>
+</nav>
+   <div class="over">On this page</div>
+   <nav aria-label="On this page" id="sections"><a href="#help">Help and version</a>
+<a href="#check">modena check</a>
+<a href="#run">modena run</a>
+<a href="#workbench">modena workbench</a>
+<a href="#snapshot">modena snapshot</a>
+<a href="#provider-info">modena provider-info</a>
+</nav>
+   <a class="repo" href="https://github.com/ricardoleal20/modena/tree/9a4f66e0c35dd0885b7146269a8c30996b6bb9e3"><i data-icon="github"></i>Source · 9a4f66e</a>
+  </div>
+ </div>
+</aside>
+<article><section id="overview"><div class="eyebrow"><span></span>MODENA   /   Command line</div>
+ <h1>CLI reference</h1><p class="lede">Check an input, run a simulation or open Workbench. Each command below includes its options and a working example.</p>
+ <div class="trial"><i data-icon="terminal"></i><div><strong>Follow along.</strong> <a href="argon.toml" download>Download argon.toml</a> and run the examples in its folder. This input uses 256 atoms and 2,000 steps. <a href="docs.html#install">Install the CLI</a> if needed.</div></div></section>
+<section id="help">
+  <h2>Help and version<a href="#help" aria-label="Link to Help and version" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+  <p>Run <code>modena &lt;command&gt; [options]</code> in a terminal. Use <code>modena help</code> to list commands and <code>modena help &lt;command&gt;</code> for one command’s usage.</p>
+  <div class="command plain" data-label="example for help"><code>modena --version
+modena --help
+modena help workbench
+modena run --help</code></div>
+  <table>
+    <thead><tr><th>Option</th><th>Scope</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr id="help-h-help"><td data-col="Option"><code>-h</code>, <code>--help</code></td><td data-col="Scope">Root or command</td><td data-col="Result">Show usage and exit.</td></tr>
+      <tr id="help-v-version"><td data-col="Option"><code>-V</code>, <code>--version</code></td><td data-col="Scope">Root only</td><td data-col="Result">Print the installed CLI version.</td></tr>
+    </tbody>
+  </table>
+  <p>MODENA resolves paths inside the <a href="toml.html">TOML file</a> relative to that file.</p>
+</section>
+<section id="check">
+  <h2>modena check<a href="#check" aria-label="Link to modena check" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+  <p>Parse the input and build the initial system. Use this before an expensive run to catch invalid parameters, incompatible settings and missing input files.</p>
+  <div class="command" data-label="example for check"><code>modena check -i argon.toml</code></div>
+  <p><strong>Required</strong> · <code>-i</code> or <code>--input &lt;FILE&gt;</code> selects the TOML file. For the sample, look for <code>OK</code>, 256 atoms, box lengths of 6.7184 and 2,000 planned steps.</p>
+  <p>The check leaves simulation outputs untouched. It does not advance time, test output permissions or establish numerical stability. Use trusted inputs because building a system can launch a configured external provider.</p>
+</section>
+<section id="run">
+  <h2>modena run<a href="#run" aria-label="Link to modena run" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+  <p>Run a simulation to completion and print final energies, temperature, pressure, virial and timing. MODENA uses the CPU by default.</p>
+  <div class="command" data-label="example for run"><code>modena run -i argon.toml</code></div>
+  <table>
+    <thead><tr><th>Option</th><th>Default</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr id="run-i-input-file"><td data-col="Option"><code>-i</code>, <code>--input &lt;FILE&gt;</code></td><td data-col="Default">Required</td><td data-col="Effect">Read a TOML simulation configuration.</td></tr>
+      <tr id="run-diagnostics-json"><td data-col="Option"><code>--diagnostics-json</code></td><td data-col="Default">Off</td><td data-col="Effect">Include two labeled JSON records in the terminal summary.</td></tr>
+      <tr id="run-resident-gpu"><td data-col="Option"><code>--resident-gpu</code></td><td data-col="Default">Off</td><td data-col="Effect">Keep the simulation state on a supported GPU. Requires a build with the <code>gpu</code> feature.</td></tr>
+    </tbody>
+  </table>
+  <p>The sample writes <code>argon_nve_traj.xyz</code> and <code>argon_nve_energy.csv</code> beside the input. Both include step 0 and then every tenth step. Choose fresh output paths in <a href="toml.html#run"><code>[run]</code></a> before repeating a run if you want to keep the earlier files.</p>
+  <h3 id="run-read-diagnostics-in-a-script">Read diagnostics in a script<a href="#run-read-diagnostics-in-a-script" aria-label="Link to Read diagnostics in a script" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+  <div class="command" data-label="example for run read diagnostics in a script"><code>modena run -i argon.toml --diagnostics-json</code></div>
+  <p>Trim leading whitespace and parse the JSON after each matching prefix. The rest of standard output is human-readable text.</p>
+  <ul>
+    <li><code>energy diagnostics = </code> covers every step in reduced energy and time units, even with sparse logging. Set <code>[run.energy_error_thresholds]</code> for an NVE advisory. Without thresholds the NVE result is uncalibrated. NVT and NPT exchange energy, so the NVE verdict does not apply.</li>
+    <li><code>run metadata = </code> identifies the ensemble, degrees of freedom, output units, pressure convention and optional provider. For constrained systems, scalar pressure omits constraint impulses.</li>
+  </ul>
+  <h3 id="run-run-on-a-gpu">Run on a GPU<a href="#run-run-on-a-gpu" aria-label="Link to Run on a GPU" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+  <p>From the repository root with <code>argon.toml</code> in that directory, build and run the experimental backend in one command.</p>
+  <div class="command" data-label="example for run run on a gpu"><code>cargo run --locked --release -p modena-cli --features gpu -- run -i argon.toml --resident-gpu</code></div>
+  <p>Use a fresh velocity Verlet NVE run in a fixed orthorhombic box with up to 8,192 free atoms of equal mass. Use one shifted-force Lennard-Jones species, no pair overrides and a cutoff strictly below half the shortest box edge. Omit topology, constraints, electrostatics, thermostat coupling, barostat and checkpoint input or output. Device state uses single precision. Unsupported configurations and unavailable adapters produce an error.</p>
+</section>
+<section id="workbench">
+  <h2>modena workbench<a href="#workbench" aria-label="Link to modena workbench" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+  <p>Open the simulation builder in your default browser. Choose a preset, change the parameters and select <strong>Run simulation</strong>. See the <a href="guides.html">Workbench examples</a> for analysis and export workflows.</p>
+  <div class="command" data-label="example for workbench"><code>modena workbench</code></div>
+  <table>
+    <thead><tr><th>Option</th><th>Default</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr id="workbench-i-input-file"><td data-col="Option"><code>-i</code>, <code>--input &lt;FILE&gt;</code></td><td data-col="Default">Builder</td><td data-col="Effect">Load a TOML file. In live mode open the printed URL manually, then select <strong>Start</strong> or <strong>Step</strong>.</td></tr>
+      <tr id="workbench-no-open"><td data-col="Option"><code>--no-open</code></td><td data-col="Default">Off</td><td data-col="Effect">Print the builder URL without launching a browser.</td></tr>
+      <tr id="workbench-live"><td data-col="Option"><code>--live</code></td><td data-col="Default">On without <code>-o</code></td><td data-col="Effect">Explicitly request a local session on <code>127.0.0.1</code>.</td></tr>
+      <tr id="workbench-port-port"><td data-col="Option"><code>--port &lt;PORT&gt;</code></td><td data-col="Default">Auto</td><td data-col="Effect">Use an available port from 1 to 65,535. A value of 0 selects a free port automatically.</td></tr>
+      <tr id="workbench-o-output-file"><td data-col="Option"><code>-o</code>, <code>--output &lt;FILE&gt;</code></td><td data-col="Default">Off</td><td data-col="Effect">Run to completion and write a standalone HTML report. Requires <code>-i</code> and conflicts with <code>--live</code>, <code>--port</code> and <code>--no-open</code>.</td></tr>
+    </tbody>
+  </table>
+  <h3 id="workbench-start-a-local-session">Start a local session<a href="#workbench-start-a-local-session" aria-label="Link to Start a local session" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+  <p>This example uses port 8765 and leaves the browser launch to you.</p>
+  <div class="command" data-label="example for workbench start a local session"><code>modena workbench --no-open --port 8765</code></div>
+  <p>Alternatively, start from a saved input and open the private URL printed by the CLI.</p>
+  <div class="command" data-label="example for workbench start a local session"><code>modena workbench -i argon.toml --live</code></div>
+  <p>Keep the terminal running and the complete URL private. Closing the browser tab leaves the simulation active. Download the report after completion or an early stop, then press <kbd>Ctrl</kbd> + <kbd>C</kbd> in the terminal to end the session.</p>
+  <h3 id="workbench-write-an-offline-report">Write an offline report<a href="#workbench-write-an-offline-report" aria-label="Link to Write an offline report" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+  <div class="command" data-label="example for workbench write an offline report"><code>modena workbench -i argon.toml -o argon.html</code></div>
+  <p>Open <code>argon.html</code> in a browser to inspect 201 frames and 201 thermodynamic samples. A relative report path starts in your working directory. The parent folder must exist and the <code>.html</code> file must be new.</p>
+  <aside>Both modes use the CPU and disable trajectory, log, pressure and checkpoint writers. Use <a href="#run">modena run</a> for those files. Workbench allows up to 5,000 particles, 100,000 frames, 1,000,000 particle positions across frames and 150,000 thermodynamic samples. Increase <code>trajectory_every</code> or <code>log_every</code> to record less often.</aside>
+</section>
+<section id="snapshot">
+  <h2>modena snapshot<a href="#snapshot" aria-label="Link to modena snapshot" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+  <p>Evaluate the shifted-force Lennard-Jones energy and forces of one configuration without advancing time. The command reads one strict JSON object from standard input and writes one JSON object to standard output. It takes no command-specific options and needs no Python installation.</p>
+  <h3 id="snapshot-evaluate-two-argon-atoms">Evaluate two argon atoms<a href="#snapshot-evaluate-two-argon-atoms" aria-label="Link to Evaluate two argon atoms" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+  <p>Paste this example into Bash or Zsh. To read the same JSON from a file in those shells, use <code>modena snapshot &lt; pair.json</code>.</p>
+  <div class="command plain" data-label="example for snapshot evaluate two argon atoms"><code>modena snapshot &lt;&lt;'JSON'
+{
+  "protocol": "modena-native-lj-v1",
+  "units": {"length": "angstrom", "energy": "eV", "force": "eV/angstrom"},
+  "atomic_numbers": [18, 18],
+  "positions_angstrom": [[0, 0, 0], [4, 0, 0]],
+  "cell_angstrom": [[20, 0, 0], [0, 20, 0], [0, 0, 20]],
+  "pbc": [true, true, true],
+  "sigma_angstrom": 3.4,
+  "epsilon_ev": 0.0103,
+  "cutoff_angstrom": 8.5,
+  "skin_angstrom": 0.3
+}
+JSON</code></div>
+  <p>Expect <code>energy_ev</code> near −0.00897848 eV. The two rows of <code>forces_ev_per_angstrom</code> have opposite x components, approximately +0.00560861 and −0.00560861 eV/Å. The response echoes <code>protocol</code> and <code>units</code>.</p>
+  <h3 id="snapshot-input-rules">Input rules<a href="#snapshot-input-rules" aria-label="Link to Input rules" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+  <ul>
+    <li>Supply exactly the fields above. Keep the protocol and units unchanged. Use one atomic number from 1 to 118 throughout and one finite coordinate triple per atom.</li>
+    <li>Use full periodicity and a positive diagonal cell. Avoid overlapping periodic images. The cutoff plus skin must be at most half the shortest cell length.</li>
+    <li>Use finite values, positive sigma and cutoff, and nonnegative epsilon and skin.</li>
+    <li>Limits are 8 MiB per request, 100,000 atoms, 1,000,000 neighbor grid cells and 1,000,000 distinct neighbor pairs.</li>
+  </ul>
+  <p>On failure the command returns a nonzero exit status, leaves standard output empty and reports the error on standard error.</p>
+</section>
+<section id="provider-info">
+  <h2>modena provider-info<a href="#provider-info" aria-label="Link to modena provider-info" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+  <p>Inspect the optional Atomic Simulation Environment (ASE) EMT calculator before configuring a simulation. This command uses the ASE installation available to <code>python3</code>.</p>
+  <div class="command" data-label="example for provider info"><code>modena provider-info</code></div>
+  <table>
+    <thead><tr><th>Option</th><th>Default</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr id="provider-info-python-python"><td data-col="Option"><code>--python &lt;PYTHON&gt;</code></td><td data-col="Default"><code>python3</code></td><td data-col="Effect">Choose the Python executable with ASE installed.</td></tr>
+      <tr id="provider-info-timeout-ms-ms"><td data-col="Option"><code>--timeout-ms &lt;MS&gt;</code></td><td data-col="Default"><code>30000</code></td><td data-col="Effect">Set a positive discovery timeout in milliseconds, including Python startup.</td></tr>
+    </tbody>
+  </table>
+  <h3 id="provider-info-use-an-isolated-python-environment">Use an isolated Python environment<a href="#provider-info-use-an-isolated-python-environment" aria-label="Link to Use an isolated Python environment" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+  <p>On macOS or Linux, create a virtual environment and inspect the installed provider.</p>
+  <div class="command plain" data-label="example for provider info use an isolated python environment"><code>python3 -m venv .venv-ase
+.venv-ase/bin/python -m pip install 'ase&gt;=3.26,&lt;4'
+modena provider-info --python "$PWD/.venv-ase/bin/python" --timeout-ms 30000</code></div>
+  <p>The command prints a single JSON descriptor with versions, model identity, protocol, units and capabilities. Copy its exact <code>ase_version</code> and <code>model_sha256</code> into <a href="toml.html#ase-emt">the TOML configuration</a> under <code>[model]</code>. Use the same Python executable, <code>type = "ase_emt"</code>, <code>composition = "total"</code> and explicit atomic numbers. Set <code>units = "real"</code> at the top level and specify structure masses.</p>
+  <p>The provider supports Al, Ni, Cu, Pd, Ag, Pt and Au in fully periodic, fixed-cell, unconstrained NVE or NVT simulations. If discovery fails, check the interpreter and its packages before increasing the timeout.</p>
+</section>
+<nav class="pager" aria-label="More documentation"><a class="previous" href="docs.html"><span>Previous</span>Quickstart</a><a class="next" href="toml.html"><span>Next</span>TOML parameters</a></nav></article>
+</main>
+<dialog id="search-dialog" aria-label="Search documentation">
+ <div class="search-line"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.9"/><path d="m16 16 5 5"/></svg><input id="query" type="search" aria-label="Search documentation" autocomplete="off" spellcheck="false" placeholder="Search commands, parameters and examples" role="combobox" aria-autocomplete="list" aria-controls="matches" aria-expanded="true"><button id="dismiss" aria-label="Close search"><i data-icon="close"></i></button></div>
+ <p id="match-count" role="status"></p>
+ <div role="listbox" aria-label="Results" id="matches"></div>
+</dialog>
+<footer></footer>
+</body>
+</html>

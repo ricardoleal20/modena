@@ -19,16 +19,18 @@ const icons = {
 };
 function icon(key){return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" aria-hidden="true">'+icons[key]+'</svg>'}
 const here = document.body.dataset.page;
-const brand = '<a href="./" class="brand"><img alt="" src="logo.png" width="38" height="38">MODENA</a>';
+// Resolve links from the shared script so nested guides also work under a project path.
+const siteRoot = new URL(".", document.currentScript.src).href;
+const brand = `<a href="${siteRoot}" class="brand"><img alt="" src="${siteRoot}logo.png" width="38" height="38">MODENA</a>`;
 const header=document.getElementById("header");
-header.innerHTML=`<div class="wrap mast">${brand}<nav id="navigation" aria-label="Primary"><a href="./" ${here==='home'?'aria-current="page"':''}>Overview</a><a href="workbench.html" ${here==='viewer'?'aria-current="page"':''}>Workbench<span class="new">New</span></a><a href="./#capabilities">Engine</a><a href="docs.html" ${here==='docs'?'aria-current="page"':''}>Documentation</a></nav><a class="github" href="${repo}" aria-label="MODENA on GitHub">${icon("github")}<span>GitHub</span></a><button id="menu" aria-controls="navigation" aria-expanded="false" aria-label="Menu">${icon("menu")}</button></div>`;
+header.innerHTML=`<div class="wrap mast">${brand}<nav id="navigation" aria-label="Primary"><a href="${siteRoot}" ${here==='home'?'aria-current="page"':''}>Overview</a><a href="${siteRoot}workbench.html" ${here==='viewer'?'aria-current="page"':''}>Workbench<span class="new">New</span></a><a href="${siteRoot}#capabilities">Engine</a><a href="${siteRoot}quick-start/" ${here==='docs'?'aria-current="page"':''}>Documentation</a></nav><a class="github" href="${repo}" aria-label="MODENA on GitHub">${icon("github")}<span>GitHub</span></a><button id="menu" aria-controls="navigation" aria-expanded="false" aria-label="Menu">${icon("menu")}</button></div>`;
 const menu=document.getElementById('menu');
 function toggleMenu(open){menu.setAttribute('aria-expanded',open);header.classList.toggle('open',open);menu.innerHTML=icon(open?'close':'menu')}
 menu.onclick=()=>toggleMenu(!header.classList.contains('open'));
 document.addEventListener('click',e=>{if(header.classList.contains('open')&&!e.composedPath().includes(menu))toggleMenu(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape' && header.classList.contains('open')) {toggleMenu(false);menu.focus()}});
 const footer=document.querySelector('footer');
-if(footer) footer.innerHTML=`<div class="wrap foot">${brand}<a href="${repo}/blob/main/LICENSE">MIT License</a><a href="https://doi.org/10.5281/zenodo.25116055">Project DOI</a><a href="docs.html#cite">Cite MODENA</a><a href="${repo}">GitHub</a></div>`;
+if(footer) footer.innerHTML=`<div class="wrap foot">${brand}<a href="${repo}/blob/main/LICENSE">MIT License</a><a href="https://doi.org/10.5281/zenodo.25116055">Project DOI</a><a href="${siteRoot}quick-start/results.html#cite">Cite MODENA</a><a href="${repo}">GitHub</a></div>`;
 document.querySelectorAll('[data-icon]').forEach(el=>el.outerHTML=icon(el.dataset.icon));
 document.querySelectorAll('.command').forEach(block=>{
  const copy=document.createElement('button');

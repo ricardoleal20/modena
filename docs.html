@@ -1,142 +1,32 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#100e19"><link rel="icon" href="logo.png">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quickstart · MODENA documentation</title>
-<meta name="author" content="Ricardo Leal">
-<meta name="description" content="Run your first argon simulation in a browser, then save a report you can open offline.">
-<link rel="stylesheet" href="site.css"><link rel="stylesheet" href="docs.css"><script defer src="common.js"></script>
-<script defer src="docs.js"></script>
+<link rel="canonical" href="quick-start/">
+<script>
+  // Preserve published links to the former single-page guide.
+  const fragment = location.hash.slice(1);
+  const routes = {
+    install: "install", help: "install",
+    "first-run": "run", ensembles: "run", batch: "run",
+    controls: "results", trajectory: "results", cite: "results"
+  };
+  const section = Object.keys(routes).find(key => fragment === key || fragment.startsWith(key + "-"));
+  const page = section ? routes[section] + ".html" : "";
+  location.replace("quick-start/" + page + location.search + location.hash);
+</script>
+<link rel="stylesheet" href="site.css">
 </head>
-<body data-page="docs" data-guide="docs">
-<a class="skip" href="#main">Skip to content</a><header id="header"></header>
-<main id="main" class="wrap guide">
-<aside class="sidebar">
- <div class="side">
-  <div class="navtools">
-   <button type="button" id="contents-toggle" aria-expanded="false" aria-controls="contents"><i data-icon="book"></i>Contents</button>
-   <button type="button" id="open-search" aria-haspopup="dialog" aria-keyshortcuts="/ Control+k Meta+k"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.9"/><path d="m16 16 5 5"/></svg>Search docs<kbd>/</kbd></button>
-  </div>
-  <div id="contents">
-   <nav id="chapters" aria-label="Documentation"><a href="docs.html" aria-current="page"><i data-icon="book"></i>Quickstart</a>
-<a href="cli.html"><i data-icon="terminal"></i>CLI reference</a>
-<a href="toml.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>TOML parameters</a>
-<a href="guides.html"><i data-icon="cube"></i>Workbench examples</a>
-</nav>
-   <div class="over">On this page</div>
-   <nav aria-label="On this page" id="sections"><a href="#install">Installation</a>
-<a href="#first-run">Your first simulation</a>
-<a href="#controls">Inspect and export</a>
-<a href="#ensembles">NVE or NVT?</a>
-<a href="#batch">CLI and TOML</a>
-<a href="#trajectory">Read the charts</a>
-<a href="#help">Troubleshooting</a>
-<a href="#cite">Cite MODENA</a>
-</nav>
-   <a class="repo" href="https://github.com/ricardoleal20/modena/tree/9a4f66e0c35dd0885b7146269a8c30996b6bb9e3"><i data-icon="github"></i>Source · 9a4f66e</a>
-  </div>
- </div>
-</aside>
-<article><section id="quickstart">
-   <div class="eyebrow"><span></span>MODENA   /   Getting started</div>
-   <h1>Quickstart</h1>
-   <p class="lede">Run your first argon simulation in a browser, then save a report you can open offline.</p>
-   <div class="trial"><i data-icon="cube"></i><div><strong>Want to explore first?</strong> <a href="workbench.html">Open a sample report</a> or follow the <a href="guides.html">Workbench examples</a>. The recorded run needs no installation.</div></div>
- </section>
- <section id="install">
-   <h2>Install MODENA<a href="#install" aria-label="Link to Install MODENA" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
-   <p>Install <a href="https://rustup.rs/">Rust 1.90 or newer with Cargo</a> and <a href="https://git-scm.com/downloads">Git</a>. Run this once in a terminal. Workbench is included in the CLI on <code>main</code>.</p>
-   <div class="command" data-label="install command"><code>cargo install --locked --git https://github.com/ricardoleal20/modena modena-cli</code></div>
-   <p>Already cloned the current repository? From its root, use <code>cargo install --locked --path crates/modena-cli</code> instead.</p>
- </section>
- <section id="first-run">
-   <h2>Run a simulation<a href="#first-run" aria-label="Link to Run a simulation" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
-   <div class="command" data-label="launch command"><code>modena workbench</code></div>
-   <p>Your default browser opens <strong>New simulation</strong>. Keep the terminal running. All simulation work stays on your computer.</p>
-   <ol class="steps">
-    <li>Choose <strong>Quick run · NVE</strong>. The preview shows 108 atoms in a periodic cube. Leave all other settings as they are.</li>
-    <li>Click <strong>Run simulation</strong>. Rust starts immediately. With this preset, every integration step creates one frame and one thermodynamic sample.</li>
-    <li>Wait for <strong>Completed</strong>. Check that the final step is 200 and the timeline has 201 frames, including step 0.</li>
-   </ol>
-   <div class="result"><span>Expected result</span><strong>108 atoms</strong><strong>200 steps</strong><strong>201 frames</strong></div>
- </section>
- <section id="controls">
-  <h2>Inspect and export<a href="#controls" aria-label="Link to Inspect and export" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
-  <p>Choose <strong>Argon · NVE</strong> for a longer run with 1,800 steps. The top controls drive the simulation. The lower timeline plays the recorded frames. Reviewing an earlier frame leaves the engine running.</p>
-  <ul>
-   <li>Press <strong>Pause</strong>, then <strong>Step</strong> for one integration step. Click <strong>Resume</strong> to continue. <strong>Follow latest</strong> returns to the current positions.</li>
-   <li>Select an atom and choose <strong>Isolate</strong> to see its recent trail. Choose <strong>Measure</strong>, then a second atom, to inspect their separation.</li>
-   <li>Open <strong>Analysis</strong>. Choose a variable and select <strong>Histogram</strong> to see its distribution. Use <strong>Export</strong> for data files.</li>
-  </ul>
-  <p><strong>Stop</strong> ends the run permanently. After stopping or completing a run, select <strong>Download report</strong> to keep an interactive HTML file. A new simulation replaces the previous results. Save the report before starting another run or closing the CLI with <kbd>Ctrl</kbd> + <kbd>C</kbd>.</p>
-  <a class="link" href="workbench.html?step=530&amp;atom=236">Inspect atom 236 at step 530</a>
- </section>
- <section id="ensembles">
-  <h2>Choose an ensemble<a href="#ensembles" aria-label="Link to Choose an ensemble" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
-  <p>The builder creates periodic FCC argon with a Lennard-Jones potential in reduced units. All presets use a fixed volume. You can change the seed, sampling intervals and physical time step before starting.</p>
-  <div class="comparison">
-   <div><b>NVE</b><h3 id="ensembles-watch-energy-conservation">Watch energy conservation</h3><p>Velocity Verlet evolves the system without a thermostat. Temperature can fluctuate. Inspect total energy over time for drift.</p></div>
-   <div><b>NVT</b><h3 id="ensembles-set-a-target-temperature">Set a target temperature</h3><p>Langevin BAOAB couples the system to a heat bath. Set the target temperature and friction. Expect fluctuations around equilibrium.</p></div>
-  </div>
-  <p>For other supported structures, models or restarts, load a <a href="toml.html">TOML file</a>. See the <a href="https://github.com/ricardoleal20/modena/blob/main/docs/VALIDATED_SCOPE.md">validation scope</a> before interpreting results.</p>
- </section>
- <section id="batch">
-  <h2>Use the CLI with a TOML file<a href="#batch" aria-label="Link to Use the CLI with a TOML file" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
-  <p><a href="argon.toml" download>Download the website sample</a> and open a terminal in the folder containing <code>argon.toml</code>. You can also save your own input with <strong>Download TOML</strong> in the builder. The results below describe the website sample.</p>
-  <h3 id="batch-validate-and-open">Validate and open<a href="#batch-validate-and-open" aria-label="Link to Validate and open" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
-  <div class="command plain" data-label="validate and open commands"><code>modena check -i argon.toml
-modena workbench -i argon.toml</code></div>
-  <p>Open the private URL printed in the terminal. A file-based session waits for <strong>Start</strong>. Stop the CLI before running the next command in the same terminal.</p>
-  <h3 id="batch-create-an-offline-report">Create an offline report<a href="#batch-create-an-offline-report" aria-label="Link to Create an offline report" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
-  <div class="command" data-label="report command"><code>modena workbench -i argon.toml -o run.html</code></div>
-  <p>Open <code>run.html</code> in a browser. Choose a new filename for each report. Workbench disables configured output writers. To write the trajectory and energy log instead, run <code>modena run -i argon.toml</code> with the downloaded input.</p><p>See the <a href="cli.html">CLI reference</a> for all flags and the <a href="toml.html#run">run parameters</a> for output paths and recording intervals.</p>
- </section>
- <section id="trajectory">
-  <h2>Read the charts<a href="#trajectory" aria-label="Link to Read the charts" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
-  <p>The <a href="workbench.html">website sample</a> uses 2,000 steps. The local builder presets have their own settings. The <a href="./#radial-title">homepage graph</a> shows the same 2,000-step trajectory. The sample saves a frame every 10 steps. <strong>Open in Workbench</strong> takes you to the nearest saved frame and selects atom 236.</p>
-  <dl>
-   <div><dt>System</dt><dd>256 Ar atoms · 4 × 4 × 4 FCC cells · NVE</dd></div>
-   <div><dt>Time</dt><dd>2,000 steps × 0.005 τ = 10 τ</dd></div>
-   <div><dt>Sampling</dt><dd>Every 10 steps for positions and thermodynamics</dd></div>
-   <div><dt>Recorded data</dt><dd>201 frames and 201 thermodynamic samples</dd></div>
-   <div><dt>Provenance</dt><dd><a href="https://github.com/ricardoleal20/modena/tree/9a4f66e0c35dd0885b7146269a8c30996b6bb9e3">Commit 9a4f66e</a> · seed 42 · one Rayon thread</dd></div>
-  </dl>
-  <p>Use the sample report for measurements. Its plots use the original recorded coordinates.</p>
-  <h3 id="trajectory-what-does-g-r-show">What does g(r) show?<a href="#trajectory-what-does-g-r-show" aria-label="Link to What does g(r) show?" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
-  <p>Peaks mark distances where atom pairs occur more often than in a uniform distribution. Switch to <strong>g(r)</strong> and compare the first and final steps. The nearest-neighbor peak broadens as the atoms move around their lattice sites. That change alone cannot establish melting.</p>
-  <p>On the homepage, ridges are 20 steps apart. The highlighted line interpolates between profiles saved every 10 steps. The graph uses a logarithmic distance scale and an arctangent scale for peak heights. Select a row on the intensity map to see how that profile differs from the mean over the run.</p>
-  <details><summary>Workbench calculation and normalization<i data-icon="plus"></i></summary><p>For each saved frame, count each unordered pair once using the minimum-image distance in a periodic cube of side L = 6.7184 σ. Divide the interval from 0 to L/2 into 60 equal radial shells. For a shell of volume V, divide its count by N(N−1)V/(2L³) with N = 256. The homepage uses narrower, smoothed bins, so peak heights differ. Curves in Workbench join adjacent bins for display. No averaging across frames is applied.</p></details>
- </section>
- <section id="help">
-  <h2>Troubleshooting<a href="#help" aria-label="Link to Troubleshooting" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
-  <details><summary>The browser did not open<i data-icon="plus"></i></summary><p>Copy the complete private loopback URL printed by the CLI into a browser on the same computer. Use <code>modena workbench --no-open</code> to print the URL without invoking a browser. Keep that URL private.</p></details>
-  <details><summary>My terminal cannot find modena<i data-icon="plus"></i></summary><p>Open a new terminal and run <code>cargo --version</code>. If Cargo is available, check that its binary directory is on your PATH. From the current repository root you can launch directly with <code>cargo run --locked --release --bin modena -- workbench</code>.</p></details>
-  <details><summary>The run exceeds the recording limits<i data-icon="plus"></i></summary><p>Increase <strong>Frame every</strong> or <strong>Log every</strong>, or shorten the run. Workbench accepts up to 5,000 atoms, 100,000 frames, one million recorded particle positions and 150,000 thermodynamic samples.</p></details>
-  <details><summary>Can I start a second simulation?<i data-icon="plus"></i></summary><p>One server runs one simulation at a time. Choose <strong>Return to run</strong> to resume a paused session. Stop it or wait for completion, save the report, then choose <strong>New simulation</strong>.</p></details>
-  <a class="link" href="https://github.com/ricardoleal20/modena/blob/main/crates/modena-cli/workbench/README.md">Workbench technical notes on GitHub</a>
- </section>
- <section id="cite">
-  <h2>Cite MODENA<a href="#cite" aria-label="Link to Cite MODENA" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
-  <p>Ricardo Leal (2026). <cite>MODENA: Molecular Dynamics Engine for Numerical Atomistics</cite>, version 0.2.0.</p>
-  <p>The archived v0.2.0 release predates Workbench. Include the exact commit used for your simulation alongside the version citation.</p>
-  <div class="command plain" data-label="BibTeX"><code>@software{modena2026,
-  author = {Ricardo Leal},
-  title = {{MODENA}: Molecular Dynamics Engine for Numerical Atomistics},
-  version = {v0.2.0},
-  year = {2026},
-  publisher = {Zenodo},
-  doi = {10.5281/zenodo.25116056}
-}</code></div>
-  <a class="link" href="https://doi.org/10.5281/zenodo.25116056">Archived release on Zenodo</a>
- </section>
-<nav class="pager" aria-label="More documentation"><a href="guides.html"><span>Practice</span>Workbench examples</a><a class="next" href="cli.html"><span>Next</span>CLI reference</a></nav></article>
+<body>
+<main class="wrap">
+  <h1><a href="quick-start/">Quickstart</a></h1>
+  <ol>
+    <li><a href="quick-start/install.html">Install MODENA</a></li>
+    <li><a href="quick-start/run.html">Run your first simulation</a></li>
+    <li><a href="quick-start/results.html">Analyze and export</a></li>
+  </ol>
 </main>
-<dialog id="search-dialog" aria-label="Search documentation">
- <div class="search-line"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.9"/><path d="m16 16 5 5"/></svg><input id="query" type="search" aria-label="Search documentation" autocomplete="off" spellcheck="false" placeholder="Search commands, parameters and examples" role="combobox" aria-autocomplete="list" aria-controls="matches" aria-expanded="true"><button id="dismiss" aria-label="Close search"><i data-icon="close"></i></button></div>
- <p id="match-count" role="status"></p>
- <div role="listbox" aria-label="Results" id="matches"></div>
-</dialog>
-<footer></footer>
 </body>
 </html>

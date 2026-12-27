@@ -16,6 +16,8 @@ body{margin:0;display:flex;flex-direction:column;height:100vh;height:100dvh}
 .tools .primary{min-height:36px;padding:0 14px;border-radius:7px}
 iframe{border:0;display:block;width:100%;flex:1;min-height:0;background:var(--base)}
 @media(max-width:780px){.viewerhead{gap:9px;padding:10px 13px}.tools{gap:12px}.tools .primary{font-size:.85rem;padding:0 10px}.info{order:4;width:100%;border:0;padding:0;font-size:.83rem}.tools .download span{display:none}.tools .download{padding:4px}.tools .download svg{width:20px}}
+@media(max-width:480px){.tools{gap:10px}.tools a{font-size:.86rem}.viewerhead{gap:6px;padding-inline:10px}.tools .primary{padding:0 8px}.viewerhead .brand{font-size:.875rem;gap:6px}}
+@media(max-width:359px){.viewerhead .brand svg{display:none}.tools{gap:6px}}
 </style>
 </head>
 <body>
@@ -23,6 +25,7 @@ iframe{border:0;display:block;width:100%;flex:1;min-height:0;background:var(--ba
  <a class="brand" href="./" aria-label="MODENA overview"><svg width="18" height="18" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 10l9-8 9 8v11h-6v-7H9v7H3z"/></svg>Overview</a>
  <p class="info">Sample report &nbsp;·&nbsp; 256 argon atoms &nbsp;·&nbsp; NVE</p>
  <div class="tools">
+  <a href="guides.html">Examples</a>
   <a class="download" href="argon-report.html" download="MODENA-argon.html" aria-label="Download the sample report"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span>Save sample</span></a>
   <a class="button primary" href="docs.html#install">Run locally</a>
  </div>

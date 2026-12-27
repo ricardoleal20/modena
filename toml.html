@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#100e19"><link rel="icon" href="logo.png">
+<title>TOML parameters · MODENA documentation</title>
+<meta name="author" content="Ricardo Leal">
+<meta name="description" content="Define a simulation in one text file. Start with a complete example, then look up each key, its units and its default.">
+<link rel="stylesheet" href="site.css"><link rel="stylesheet" href="docs.css"><script defer src="common.js"></script>
+<script defer src="docs.js"></script>
+</head>
+<body data-page="docs" data-guide="toml">
+<a class="skip" href="#main">Skip to content</a><header id="header"></header>
+<main id="main" class="wrap guide">
+<aside class="sidebar">
+ <div class="side">
+  <div class="navtools">
+   <button type="button" id="contents-toggle" aria-expanded="false" aria-controls="contents"><i data-icon="book"></i>Contents</button>
+   <button type="button" id="open-search" aria-haspopup="dialog" aria-keyshortcuts="/ Control+k Meta+k"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.9"/><path d="m16 16 5 5"/></svg>Search docs<kbd>/</kbd></button>
+  </div>
+  <div id="contents">
+   <nav id="chapters" aria-label="Documentation"><a href="docs.html"><i data-icon="book"></i>Quickstart</a>
+<a href="cli.html"><i data-icon="terminal"></i>CLI reference</a>
+<a href="toml.html" aria-current="page"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>TOML parameters</a>
+<a href="guides.html"><i data-icon="cube"></i>Workbench examples</a>
+</nav>
+   <div class="over">On this page</div>
+   <nav aria-label="On this page" id="sections"><a href="#units">Units</a>
+<a href="#structure">Structure</a>
+<a href="#model">Interaction model</a>
+<a href="#integrator">Integrator</a>
+<a href="#run">Run and outputs</a>
+<a href="#thermostat">Thermostat</a>
+<a href="#barostat">Barostat</a>
+<a href="#electrostatics">Electrostatics</a>
+<a href="#topology">Bonded topology</a>
+<a href="#constraints">Constraints</a>
+</nav>
+   <a class="repo" href="https://github.com/ricardoleal20/modena/tree/9a4f66e0c35dd0885b7146269a8c30996b6bb9e3"><i data-icon="github"></i>Source · 9a4f66e</a>
+  </div>
+ </div>
+</aside>
+<article><section id="overview"><div class="eyebrow"><span></span>MODENA   /   Configuration</div>
+ <h1>TOML parameters</h1><p class="lede">Define a simulation in one text file. Start with a complete example, then look up each key, its units and its default.</p>
+ <div class="samples">
+<details class="input-file"><summary>Argon · NVE · website sample<i data-icon="plus"></i></summary>
+ <p><a href="argon.toml" download>Download argon.toml</a></p>
+ <div class="command plain" data-label="argon.toml"><code><span class="comment"># MODENA example — Lennard-Jones argon, NVE (microcanonical).</span>
+<span class="comment"># Reduced units (sigma = epsilon = mass = 1).</span>
+<span class="comment"># Density rho = 4 / a^3 with a = 1.6796 → rho ≈ 0.8442 (canonical LJ liquid).</span>
+
+<span class="key">units </span>= "reduced"
+
+<span class="block-key">[structure]</span>
+<span class="key">type </span>= "fcc"
+<span class="key">lattice_constant </span>= 1.6796
+<span class="key">replicas </span>= [4, 4, 4]   # 256 atoms
+<span class="key">element </span>= "Ar"
+
+<span class="block-key">[model]</span>
+<span class="key">type </span>= "lennard_jones"
+<span class="key">sigma </span>= 1.0
+<span class="key">epsilon </span>= 1.0
+<span class="key">cutoff </span>= 2.5
+
+<span class="block-key">[integrator]</span>
+<span class="key">type </span>= "velocity_verlet"
+<span class="key">dt </span>= 0.005
+
+<span class="block-key">[run]</span>
+<span class="key">steps </span>= 2000
+<span class="key">initial_temperature </span>= 0.8
+<span class="key">seed </span>= 42
+<span class="key">trajectory_file </span>= "argon_nve_traj.xyz"
+<span class="key">trajectory_every </span>= 10
+<span class="key">log_file </span>= "argon_nve_energy.csv"
+<span class="key">log_every </span>= 10</code></div>
+ <p>Save this input as <code>argon.toml</code> and validate it from the same directory.</p>
+ <div class="command" data-label="validation command"><code>modena check -i argon.toml</code></div></details>
+<details class="input-file"><summary>Argon · NVT · Langevin dynamics<i data-icon="plus"></i></summary>
+ <p><a href="argon_nvt.toml" download>Download argon_nvt.toml</a></p>
+ <div class="command plain" data-label="argon_nvt.toml"><code><span class="comment"># MODENA example — Lennard-Jones argon, NVT via BAOAB Langevin.</span>
+<span class="comment"># Same system as argon_nve.toml but thermostatted at T = 1.0.</span>
+
+<span class="key">units </span>= "reduced"
+
+<span class="block-key">[structure]</span>
+<span class="key">type </span>= "fcc"
+<span class="key">lattice_constant </span>= 1.6796
+<span class="key">replicas </span>= [4, 4, 4]   # 256 atoms
+<span class="key">element </span>= "Ar"
+
+<span class="block-key">[model]</span>
+<span class="key">type </span>= "lennard_jones"
+<span class="key">sigma </span>= 1.0
+<span class="key">epsilon </span>= 1.0
+<span class="key">cutoff </span>= 2.5
+
+<span class="block-key">[integrator]</span>
+<span class="key">type </span>= "langevin_baoab"
+<span class="key">dt </span>= 0.005
+<span class="key">gamma </span>= 1.0
+<span class="key">target_temperature </span>= 1.0
+<span class="key">seed </span>= 42
+
+<span class="block-key">[run]</span>
+<span class="key">steps </span>= 2000
+<span class="key">initial_temperature </span>= 1.0
+<span class="key">seed </span>= 42
+<span class="key">trajectory_file </span>= "argon_nvt_traj.xyz"
+<span class="key">trajectory_every </span>= 100
+<span class="key">log_file </span>= "argon_nvt_energy.csv"
+<span class="key">log_every </span>= 10</code></div>
+ <p>Save this input as <code>argon_nvt.toml</code> and validate it from the same directory.</p>
+ <div class="command" data-label="validation command"><code>modena check -i argon_nvt.toml</code></div></details>
+</div>
+<p>The NVE file matches the <a href="workbench.html">recorded report</a>. The NVT example starts at a higher temperature and records positions less often. For a controlled comparison, follow <a href="guides.html#compare-ensembles">Compare NVE and NVT</a>.</p></section>
+<section id="units">
+<h2>File layout and units<a href="#units" aria-label="Link to File layout and units" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+<p>Set <code>units</code> before the first table. Every input needs <a href="#structure"><code>[structure]</code></a>, <a href="#model"><code>[model]</code></a>, <a href="#integrator"><code>[integrator]</code></a> and <a href="#run"><code>[run]</code></a>. Omit unused optional sections. MODENA rejects unknown fields and nonfinite numbers.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="units-units"><td data-col="Key"><code>units</code></td><td data-col="Type / default">string · <code>"reduced"</code></td><td data-col="Meaning">Choose <code>"reduced"</code> for dimensionless inputs or <code>"real"</code> for physical units.</td></tr>
+</tbody>
+</table>
+<p>In reduced units, σ, ε and m set the reference length, energy and mass. Time is measured in √(mσ²/ε), temperature in ε/k<sub>B</sub> and pressure in ε/σ³. For real inputs, use Å, kcal/mol, amu, ps, K, atm and elementary charges. For example, <code>dt = 0.001</code> means 1 fs in real units.</p>
+<p>Defaults below apply before unit conversion. Supply decimal values for floats and nonnegative integers for counts, indices and seeds. A value such as <code>float[3]</code> means an array of three numbers. Double brackets add one entry to an array of tables. Relative file paths resolve from the input file’s directory.</p>
+<aside>The Workbench builder creates reduced Lennard-Jones argon inputs. Load a TOML file for other systems. With a TOML input, Workbench uses the sampling intervals and can read a checkpoint. Use <a href="cli.html#run"><code>modena run</code></a> to write the trajectory, log, pressure and restart files specified in the input.</aside>
+</section>
+<section id="structure">
+<h2>Structure<a href="#structure" aria-label="Link to Structure" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+<nav class="subnav" aria-label="Structure topics"><a href="#lattice">Lattice size</a><a href="#fcc">FCC and XYZ</a><a href="#random-alloy">Random alloy</a><a href="#rock-salt">Rock salt</a><a href="#water">Rigid water</a></nav><p>In <code>[structure]</code>, set <code>type</code> to <code>"fcc"</code>, <code>"xyz"</code>, <code>"random_alloy"</code>, <code>"rock_salt"</code> or <code>"water"</code>. Include only the fields for that structure. Specify physical masses explicitly in real units. Element labels alone do not set masses.</p>
+<h3 id="lattice">Lattice size<a href="#lattice" aria-label="Link to Lattice size" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>These two fields are required by <code>fcc</code>, <code>random_alloy</code> and <code>rock_salt</code>. The box length on each axis equals the lattice constant times its replica count.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="lattice-lattice-constant"><td data-col="Key"><code>lattice_constant</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Positive unit cell edge length.</td></tr>
+<tr id="lattice-replicas"><td data-col="Key"><code>replicas</code></td><td data-col="Type / default">integer[3] · required</td><td data-col="Meaning">Cell counts along x, y and z, each at least 1.</td></tr>
+</tbody>
+</table>
+<h3 id="fcc">FCC and XYZ<a href="#fcc" aria-label="Link to FCC and XYZ" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>An <code>fcc</code> lattice has four atoms per cell. For <code>xyz</code>, MODENA reads the first frame from a file. Plain XYZ assigns every atom model type 0.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="fcc-element"><td data-col="Key"><code>element</code></td><td data-col="Type / default">string · <code>"X"</code></td><td data-col="Meaning">Label for an FCC lattice or replacement for an XYZ label of <code>X</code>.</td></tr>
+<tr id="fcc-mass"><td data-col="Key"><code>mass</code></td><td data-col="Type / default">float · <code>1.0</code></td><td data-col="Meaning">Positive mass shared by all FCC or plain XYZ atoms.</td></tr>
+<tr id="fcc-charge"><td data-col="Key"><code>charge</code></td><td data-col="Type / default">float · <code>0.0</code></td><td data-col="Meaning">Charge per FCC or plain XYZ atom. Add <a href="#electrostatics"><code>[electrostatics]</code></a> for Coulomb forces.</td></tr>
+<tr id="fcc-file"><td data-col="Key"><code>file</code></td><td data-col="Type / default">string · required</td><td data-col="Meaning">XYZ only. Path to the coordinates in the selected length units.</td></tr>
+<tr id="fcc-box-size"><td data-col="Key"><code>box_size</code></td><td data-col="Type / default">float[3] · required</td><td data-col="Meaning">XYZ only. Positive periodic box lengths along x, y and z.</td></tr>
+</tbody>
+</table>
+<p>For typed XYZ, put <code>Properties=species:S:1:pos:R:3:type:I:1:mass:R:1:charge:R:1</code> on the comment line. Each atom row must contain the label, x, y, z, zero-based model type, mass and charge. Omit global <code>mass</code> and <code>charge</code> for these files.</p>
+<h3 id="random-alloy">Random alloy<a href="#random-alloy" aria-label="Link to Random alloy" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Use <code>type = "random_alloy"</code> for an FCC lattice with multiple species. Set <code>seed</code> in <code>[structure]</code> before adding one <code>[[structure.species]]</code> table per species. Entry order defines zero-based model types.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="random-alloy-seed"><td data-col="Key"><code>seed</code></td><td data-col="Type / default">integer · <code>42</code></td><td data-col="Meaning">Controls how the generator shuffles species over sites.</td></tr>
+<tr id="random-alloy-species"><td data-col="Key"><code>species</code></td><td data-col="Type / default">table[] · required</td><td data-col="Meaning">At least one entry. Concentrations must sum to 1 within 10⁻¹⁰.</td></tr>
+<tr id="random-alloy-species-element"><td data-col="Key"><code>species.element</code></td><td data-col="Type / default">string · required</td><td data-col="Meaning">Element label.</td></tr>
+<tr id="random-alloy-species-concentration"><td data-col="Key"><code>species.concentration</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Nonnegative fraction of sites for this species. MODENA assigns whole atoms by largest remainder.</td></tr>
+<tr id="random-alloy-species-mass"><td data-col="Key"><code>species.mass</code></td><td data-col="Type / default">float · <code>1.0</code></td><td data-col="Meaning">Positive mass for each atom of this species.</td></tr>
+<tr id="random-alloy-species-charge"><td data-col="Key"><code>species.charge</code></td><td data-col="Type / default">float · <code>0.0</code></td><td data-col="Meaning">Charge per atom of this species.</td></tr>
+</tbody>
+</table>
+<h3 id="rock-salt">Rock salt<a href="#rock-salt" aria-label="Link to Rock salt" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Use <code>type = "rock_salt"</code> for two interleaved FCC lattices. Each cell contains four cations (type 0) and four anions (type 1).</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="rock-salt-cation-anion"><td data-col="Key"><code>cation</code> / <code>anion</code></td><td data-col="Type / default">string · required</td><td data-col="Meaning">Element labels for the two sublattices.</td></tr>
+<tr id="rock-salt-cation-mass-anion-mass"><td data-col="Key"><code>cation_mass</code> / <code>anion_mass</code></td><td data-col="Type / default">float · <code>1.0</code></td><td data-col="Meaning">Positive mass for each ion type.</td></tr>
+<tr id="rock-salt-cation-charge-anion-charge"><td data-col="Key"><code>cation_charge</code> / <code>anion_charge</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Signed charge on each ion type.</td></tr>
+</tbody>
+</table>
+<h3 id="water">Rigid water<a href="#water" aria-label="Link to Rigid water" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Use <code>type = "water"</code> with <code>units = "real"</code>. The generator creates rigid O–H–H triples, excludes intramolecular pairs and assigns oxygen to type 0 and hydrogen to type 1. Supply a model for both types and add electrostatics for charged water.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="water-n-waters"><td data-col="Key"><code>n_waters</code></td><td data-col="Type / default">integer · required</td><td data-col="Meaning">Positive molecule count. A perfect cube such as 216 fills the lattice evenly.</td></tr>
+<tr id="water-density"><td data-col="Key"><code>density</code></td><td data-col="Type / default">float · <code>0.997</code></td><td data-col="Meaning">Positive density in g/cm³. Box sizing uses the standard SPC/E molecular mass even if you change the masses below.</td></tr>
+<tr id="water-d-oh"><td data-col="Key"><code>d_oh</code></td><td data-col="Type / default">float · <code>1.0</code></td><td data-col="Meaning">Positive O–H distance in Å.</td></tr>
+<tr id="water-hoh-angle"><td data-col="Key"><code>hoh_angle</code></td><td data-col="Type / default">float · <code>109.47</code></td><td data-col="Meaning">H–O–H angle in degrees, strictly between 0 and 180.</td></tr>
+<tr id="water-q-o"><td data-col="Key"><code>q_o</code></td><td data-col="Type / default">float · <code>-0.8476</code></td><td data-col="Meaning">Oxygen charge in e.</td></tr>
+<tr id="water-q-h"><td data-col="Key"><code>q_h</code></td><td data-col="Type / default">float · <code>0.4238</code></td><td data-col="Meaning">Charge of each hydrogen in e.</td></tr>
+<tr id="water-m-o"><td data-col="Key"><code>m_o</code></td><td data-col="Type / default">float · <code>15.9994</code></td><td data-col="Meaning">Positive oxygen mass in amu.</td></tr>
+<tr id="water-m-h"><td data-col="Key"><code>m_h</code></td><td data-col="Type / default">float · <code>1.008</code></td><td data-col="Meaning">Positive hydrogen mass in amu.</td></tr>
+<tr id="water-seed"><td data-col="Key"><code>seed</code></td><td data-col="Type / default">integer · <code>42</code></td><td data-col="Meaning">Accepted for compatibility. The current lattice uses deterministic orientations independent of this seed.</td></tr>
+</tbody>
+</table>
+</section>
+<section id="model">
+<h2>Interaction model<a href="#model" aria-label="Link to Interaction model" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+<nav class="subnav" aria-label="Interaction model topics"><a href="#model-types">Single and multiple species</a><a href="#lennard-jones">Lennard-Jones</a><a href="#buckingham">Buckingham</a><a href="#morse">Morse</a><a href="#soft-sphere">Soft sphere</a><a href="#tabulated">Tabulated potential</a><a href="#ase-emt">ASE EMT</a></nav><p>Set <code>type</code> in <code>[model]</code> to one of the six strings below. Lennard-Jones, Buckingham, Morse and soft sphere each take a positive <code>cutoff</code> and shift both force and energy to zero at that distance. For a fixed periodic box, keep the cutoff at or below half the shortest box edge.</p>
+<h3 id="model-types">Single and multiple species<a href="#model-types" aria-label="Link to Single and multiple species" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>For one type, put the coefficients directly in <code>[model]</code>. For multiple types, put a full set of coefficients in each <code>[[model.types]]</code> entry, in structure type order. A nonempty array takes precedence over scalar coefficients.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="model-types-cutoff"><td data-col="Key"><code>cutoff</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Interaction distance in length units. Set it once under <code>[model]</code>.</td></tr>
+<tr id="model-types-types"><td data-col="Key"><code>types</code></td><td data-col="Type / default">table[] · <code>[]</code></td><td data-col="Meaning">One coefficient set per model type, indexed from 0. Cover every type used in the structure.</td></tr>
+<tr id="model-types-overrides"><td data-col="Key"><code>overrides</code></td><td data-col="Type / default">table[] · <code>[]</code></td><td data-col="Meaning">Optional <code>[[model.overrides]]</code> entries replace pair coefficients when <code>model.types</code> is populated.</td></tr>
+<tr id="model-types-overrides-types"><td data-col="Key"><code>overrides.types</code></td><td data-col="Type / default">integer[2] · required</td><td data-col="Meaning">Two valid type indices. Supply all coefficients for the model in this same entry. The order of the pair does not matter. Conflicting duplicates fail.</td></tr>
+</tbody>
+</table>
+<p>To try a binary alloy, replace the reduced argon example’s structure and model with these two tables. The last entry sets a custom interaction between types 0 and 1. These coefficients illustrate the syntax.</p>
+<div class="command plain" data-label="TOML snippet for model types"><code>[structure]
+type = "random_alloy"
+lattice_constant = 1.6796
+replicas = [4, 4, 4]
+seed = 42
+
+[[structure.species]]
+element = "Ar"
+concentration = 0.75
+mass = 1.0
+
+[[structure.species]]
+element = "Ne"
+concentration = 0.25
+mass = 0.5
+
+[model]
+type = "lennard_jones"
+cutoff = 2.5
+
+[[model.types]]
+sigma = 1.0
+epsilon = 1.0
+
+[[model.types]]
+sigma = 0.9
+epsilon = 0.6
+
+[[model.overrides]]
+types = [0, 1]
+sigma = 0.95
+epsilon = 0.7</code></div>
+<h3 id="lennard-jones">Lennard-Jones<a href="#lennard-jones" aria-label="Link to Lennard-Jones" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Use <code>type = "lennard_jones"</code> for a 12–6 potential. In real units, the first type sets the length and energy references, so its epsilon must be positive.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="lennard-jones-sigma"><td data-col="Key"><code>sigma</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Positive length scale for the unshifted pair potential.</td></tr>
+<tr id="lennard-jones-epsilon"><td data-col="Key"><code>epsilon</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Nonnegative well depth in energy units.</td></tr>
+<tr id="lennard-jones-mixing"><td data-col="Key"><code>mixing</code></td><td data-col="Type / default">string · <code>"lorentz_berthelot"</code></td><td data-col="Meaning">Only accepted rule. Set it in <code>[model]</code>. Cross pairs use the arithmetic mean of sigma and geometric mean of epsilon.</td></tr>
+</tbody>
+</table>
+<h3 id="buckingham">Buckingham<a href="#buckingham" aria-label="Link to Buckingham" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Use <code>type = "buckingham"</code> for A exp(−r/ρ) − B/r⁶. For Buckingham and Morse, cross pairs inherit the lower-index type’s coefficients unless you supply an override. Set each unlike pair explicitly when those values differ.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="buckingham-a"><td data-col="Key"><code>a</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Nonnegative repulsion amplitude in energy units.</td></tr>
+<tr id="buckingham-b"><td data-col="Key"><code>b</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Nonnegative dispersion coefficient in energy × length⁶.</td></tr>
+<tr id="buckingham-rho"><td data-col="Key"><code>rho</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Positive decay length.</td></tr>
+</tbody>
+</table>
+<h3 id="morse">Morse<a href="#morse" aria-label="Link to Morse" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Use <code>type = "morse"</code> for a bond-like pair interaction. Choose a cutoff above the equilibrium distance.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="morse-d"><td data-col="Key"><code>d</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Nonnegative energy scale.</td></tr>
+<tr id="morse-alpha"><td data-col="Key"><code>alpha</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Positive inverse length controlling the well width.</td></tr>
+<tr id="morse-r0"><td data-col="Key"><code>r0</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Positive equilibrium distance. Single-type input requires <code>cutoff &gt; r0</code>.</td></tr>
+</tbody>
+</table>
+<h3 id="soft-sphere">Soft sphere<a href="#soft-sphere" aria-label="Link to Soft sphere" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Use <code>type = "soft_sphere"</code> for ε(σ/r)ⁿ. Mixed pairs take the arithmetic mean of sigma, the geometric mean of epsilon and the larger exponent.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="soft-sphere-sigma"><td data-col="Key"><code>sigma</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Positive length scale.</td></tr>
+<tr id="soft-sphere-epsilon"><td data-col="Key"><code>epsilon</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Nonnegative energy scale. In real units the reference value must be positive.</td></tr>
+<tr id="soft-sphere-n"><td data-col="Key"><code>n</code></td><td data-col="Type / default">integer · <code>12</code></td><td data-col="Meaning">Positive exponent. The default applies only to scalar input. Include <code>n</code> in every type and override entry.</td></tr>
+</tbody>
+</table>
+<h3 id="tabulated">Tabulated potential<a href="#tabulated" aria-label="Link to Tabulated potential" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Use <code>type = "tabulated"</code> for a single-type potential. The final radius sets the cutoff.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="tabulated-file"><td data-col="Key"><code>file</code></td><td data-col="Type / default">string · required</td><td data-col="Meaning">Path to a text table with at least two rows of <code>r U F</code> in reduced units, even for real input. Radii must be positive and strictly increasing. Positive radial force means repulsion.</td></tr>
+<tr id="tabulated-interpolation"><td data-col="Key"><code>interpolation</code></td><td data-col="Type / default">string · <code>"linear"</code></td><td data-col="Meaning">Only accepted setting. This legacy name selects cubic Hermite interpolation using both energy and force.</td></tr>
+</tbody>
+</table>
+<h3 id="ase-emt">ASE EMT<a href="#ase-emt" aria-label="Link to ASE EMT" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Use <code>type = "ase_emt"</code> with <code>units = "real"</code>, explicit masses and uncharged atoms. Omit topology, constraints, electrostatics and barostats. Rigid water is unsupported. Run <a href="cli.html#provider-info"><code>modena provider-info</code></a> with the same Python interpreter to obtain the two required pins.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="ase-emt-python"><td data-col="Key"><code>python</code></td><td data-col="Type / default">string · <code>"python3"</code></td><td data-col="Meaning">Interpreter with ASE and NumPy. Bare names use PATH. Relative paths containing a separator resolve from the input directory.</td></tr>
+<tr id="ase-emt-ase-version"><td data-col="Key"><code>ase_version</code></td><td data-col="Type / default">string · required</td><td data-col="Meaning">Exact ASE version reported by the provider.</td></tr>
+<tr id="ase-emt-model-sha256"><td data-col="Key"><code>model_sha256</code></td><td data-col="Type / default">string · required</td><td data-col="Meaning">Provider’s model digest, exactly 64 lowercase hexadecimal characters.</td></tr>
+<tr id="ase-emt-atomic-numbers"><td data-col="Key"><code>atomic_numbers</code></td><td data-col="Type / default">integer[] · required</td><td data-col="Meaning">One atomic number per atom in structure order. Supported values are 13, 28, 29, 46, 47, 78 and 79.</td></tr>
+<tr id="ase-emt-composition"><td data-col="Key"><code>composition</code></td><td data-col="Type / default">string · required</td><td data-col="Meaning">Must be <code>"total"</code>. ASE supplies the complete interaction.</td></tr>
+<tr id="ase-emt-pbc"><td data-col="Key"><code>pbc</code></td><td data-col="Type / default">boolean[3] · <code>[true, true, true]</code></td><td data-col="Meaning">Periodic boundaries on all three axes are required.</td></tr>
+<tr id="ase-emt-asap-cutoff"><td data-col="Key"><code>asap_cutoff</code></td><td data-col="Type / default">boolean · <code>false</code></td><td data-col="Meaning">Must remain <code>false</code>.</td></tr>
+<tr id="ase-emt-timeout-ms"><td data-col="Key"><code>timeout_ms</code></td><td data-col="Type / default">integer · <code>30000</code></td><td data-col="Meaning">Positive timeout in milliseconds for provider calls.</td></tr>
+<tr id="ase-emt-transport"><td data-col="Key"><code>transport</code></td><td data-col="Type / default">string · <code>"one_shot"</code></td><td data-col="Meaning">Use <code>"one_shot"</code> to start a process per call or <code>"persistent"</code> to reuse a worker.</td></tr>
+</tbody>
+</table>
+<aside>Inspect the interpreter path before checking or running an ASE input from someone else. Even <code>modena check</code> can launch that executable.</aside>
+</section>
+<section id="integrator">
+<h2>Integrator<a href="#integrator" aria-label="Link to Integrator" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+<nav class="subnav" aria-label="Integrator topics"><a href="#velocity-verlet">Velocity Verlet</a><a href="#langevin-baoab">Langevin BAOAB</a><a href="#nose-hoover-chain">Nosé–Hoover chain</a></nav><p>Set <code>type</code> in <code>[integrator]</code>. Every method requires a positive <code>dt</code> in time units. The simulated duration of a fresh run is <code>dt × run.steps</code>.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="integrator-type"><td data-col="Key"><code>type</code></td><td data-col="Type / default">string · required</td><td data-col="Meaning">Choose <code>"velocity_verlet"</code>, <code>"langevin_baoab"</code> or <code>"nose_hoover_chain"</code>.</td></tr>
+<tr id="integrator-dt"><td data-col="Key"><code>dt</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Integration time step. Reduce it if forces change too quickly to resolve.</td></tr>
+</tbody>
+</table>
+<h3 id="velocity-verlet">Velocity Verlet<a href="#velocity-verlet" aria-label="Link to Velocity Verlet" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Use <code>"velocity_verlet"</code> with only <code>dt</code> for NVE at fixed volume. Add a separate <a href="#thermostat">thermostat</a> for temperature control.</p>
+<h3 id="langevin-baoab">Langevin BAOAB<a href="#langevin-baoab" aria-label="Link to Langevin BAOAB" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Use <code>"langevin_baoab"</code> for stochastic temperature control. Omit any separate thermostat.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="langevin-baoab-gamma"><td data-col="Key"><code>gamma</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Nonnegative friction in inverse time. Use a positive value to couple to the heat bath.</td></tr>
+<tr id="langevin-baoab-target-temperature"><td data-col="Key"><code>target_temperature</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Nonnegative bath temperature.</td></tr>
+<tr id="langevin-baoab-seed"><td data-col="Key"><code>seed</code></td><td data-col="Type / default">integer · <code>42</code></td><td data-col="Meaning">Noise seed, independent of the initial velocity seed in <code>[run]</code>.</td></tr>
+</tbody>
+</table>
+<p>To try NVT with the reduced argon example, replace the entire integrator table with this block.</p>
+<div class="command plain" data-label="TOML snippet for langevin baoab"><code>[integrator]
+type = "langevin_baoab"
+dt = 0.005
+gamma = 1.0
+target_temperature = 0.8
+seed = 42</code></div>
+<h3 id="nose-hoover-chain">Nosé–Hoover chain<a href="#nose-hoover-chain" aria-label="Link to Nosé–Hoover chain" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Use <code>"nose_hoover_chain"</code> for deterministic temperature control. The chain is part of the integrator. Omit any separate thermostat.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="nose-hoover-chain-target-temperature"><td data-col="Key"><code>target_temperature</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Positive bath temperature.</td></tr>
+<tr id="nose-hoover-chain-tau"><td data-col="Key"><code>tau</code></td><td data-col="Type / default">float · <code>0.5</code></td><td data-col="Meaning">Positive coupling time.</td></tr>
+<tr id="nose-hoover-chain-chain-len"><td data-col="Key"><code>chain_len</code></td><td data-col="Type / default">integer · <code>4</code></td><td data-col="Meaning">Number of linked thermostat variables, at least 1.</td></tr>
+</tbody>
+</table>
+</section>
+<section id="run">
+<h2>Run and outputs<a href="#run" aria-label="Link to Run and outputs" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+<nav class="subnav" aria-label="Run and outputs topics"><a href="#sampling">Sampling intervals and files</a><a href="#restart">Checkpoints and restarts</a><a href="#energy-error-thresholds">Energy error thresholds</a></nav><p>Use <code>[run]</code> to set the length of the simulation, initialize velocities and control output. Sampling changes how often MODENA records data. It leaves the integration time step unchanged.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="run-steps"><td data-col="Key"><code>steps</code></td><td data-col="Type / default">integer · required</td><td data-col="Meaning">Number of steps to advance in this invocation. On restart these steps are added to the checkpoint step.</td></tr>
+<tr id="run-initial-temperature"><td data-col="Key"><code>initial_temperature</code></td><td data-col="Type / default">float · <code>1.0</code></td><td data-col="Meaning">Nonnegative starting temperature. A restored run uses saved velocities.</td></tr>
+<tr id="run-seed"><td data-col="Key"><code>seed</code></td><td data-col="Type / default">integer · <code>42</code></td><td data-col="Meaning">Seed for the initial velocity draw.</td></tr>
+<tr id="run-neighbor-skin"><td data-col="Key"><code>neighbor_skin</code></td><td data-col="Type / default">float · <code>0.3</code></td><td data-col="Meaning">Extra neighbor-list distance. Rebuild after a displacement above half the skin. Set to zero to rebuild each step.</td></tr>
+</tbody>
+</table>
+<h3 id="sampling">Sampling intervals and files<a href="#sampling" aria-label="Link to Sampling intervals and files" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>The initial state is always sampled. Later samples occur at global step numbers divisible by each interval. For example, 2,000 steps with <code>trajectory_every = 10</code> produce 201 frames from a fresh start. Every interval must be at least 1.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="sampling-trajectory-file"><td data-col="Key"><code>trajectory_file</code></td><td data-col="Type / default">string · optional</td><td data-col="Meaning">Path for a multi-frame XYZ trajectory.</td></tr>
+<tr id="sampling-trajectory-every"><td data-col="Key"><code>trajectory_every</code></td><td data-col="Type / default">integer · <code>100</code></td><td data-col="Meaning">Steps between saved coordinate frames.</td></tr>
+<tr id="sampling-log-file"><td data-col="Key"><code>log_file</code></td><td data-col="Type / default">string · optional</td><td data-col="Meaning">CSV path for step, time, kinetic, potential and total energies, temperature, pressure and virial.</td></tr>
+<tr id="sampling-log-every"><td data-col="Key"><code>log_every</code></td><td data-col="Type / default">integer · <code>10</code></td><td data-col="Meaning">Steps between thermodynamic samples and pressure records.</td></tr>
+<tr id="sampling-pressure-jsonl"><td data-col="Key"><code>pressure_jsonl</code></td><td data-col="Type / default">string · optional</td><td data-col="Meaning">JSON Lines path for endpoint pressure and any available interval pressure. Must be distinct from the other output and restore paths.</td></tr>
+</tbody>
+</table>
+<p>Use separate filenames for each run. Existing logs and trajectories are overwritten. Add these lines inside <code>[run]</code> to save both from <code>modena run</code>, replacing existing keys with the same names.</p>
+<div class="command plain" data-label="TOML snippet for sampling"><code>trajectory_file = "results/atoms.xyz"
+trajectory_every = 10
+log_file = "results/thermo.csv"
+log_every = 10</code></div>
+<h3 id="restart">Checkpoints and restarts<a href="#restart" aria-label="Link to Checkpoints and restarts" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="restart-restart-file"><td data-col="Key"><code>restart_file</code></td><td data-col="Type / default">string · optional</td><td data-col="Meaning">Save a checkpoint in reduced units at the specified interval and again at the end, including a controlled early stop.</td></tr>
+<tr id="restart-restart-every"><td data-col="Key"><code>restart_every</code></td><td data-col="Type / default">integer · <code>500</code></td><td data-col="Meaning">Positive number of steps between periodic checkpoints.</td></tr>
+<tr id="restart-restore-file"><td data-col="Key"><code>restore_file</code></td><td data-col="Type / default">string · optional</td><td data-col="Meaning">Load positions, velocities, box and step from a compatible checkpoint. The atom count must match.</td></tr>
+<tr id="restart-restart-mode"><td data-col="Key"><code>restart_mode</code></td><td data-col="Type / default">string · <code>"continue"</code></td><td data-col="Meaning">Use <code>"continue"</code> to resume the same protocol or <code>"state_only"</code> to start a new one from the saved mechanical state.</td></tr>
+</tbody>
+</table>
+<p>Full continuation requires a v2 or v3 checkpoint and compatible atom identities, model, time step, ensemble, seeds, topology and constraints. It restores the random number generators and controller state. Only v3 retains pressure history. For a v1 checkpoint or an intentional switch from NVT to NVE, choose <code>"state_only"</code>. This resets controller and random state while keeping the step number.</p>
+<h3 id="energy-error-thresholds">Energy error thresholds<a href="#energy-error-thresholds" aria-label="Link to Energy error thresholds" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Optionally add <code>[run.energy_error_thresholds]</code> after all other run keys. Both values are dimensionless. MODENA compares the largest absolute total energy change over the run, divided by the initial kinetic energy, with these thresholds.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="energy-error-thresholds-warning"><td data-col="Key"><code>warning</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Positive lower bound for a Warning verdict.</td></tr>
+<tr id="energy-error-thresholds-drifting"><td data-col="Key"><code>drifting</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Lower bound for a Drifting verdict. Must exceed <code>warning</code>.</td></tr>
+</tbody>
+</table>
+<p>These thresholds only affect the NVE advisory. If a normalized result exists and thresholds are omitted, the verdict is Uncalibrated. A large excursion alone cannot establish a persistent trend.</p>
+</section>
+<section id="thermostat">
+<h2>Thermostat<a href="#thermostat" aria-label="Link to Thermostat" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+<p>The optional <code>[thermostat]</code> table adds temperature control to <code>velocity_verlet</code>. Choose <code>"velocity_rescaling"</code> for stochastic velocity rescaling or <code>"berendsen"</code> for weak coupling during equilibration. Omit the table or set only <code>type = "none"</code> to disable it.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="thermostat-type"><td data-col="Key"><code>type</code></td><td data-col="Type / default">string · required</td><td data-col="Meaning">One of <code>"velocity_rescaling"</code>, <code>"berendsen"</code> or <code>"none"</code>.</td></tr>
+<tr id="thermostat-target-temperature"><td data-col="Key"><code>target_temperature</code></td><td data-col="Type / default">float · conditional</td><td data-col="Meaning">Required for both active methods. Must be nonnegative. Positive-temperature velocity rescaling requires nonzero initial kinetic energy.</td></tr>
+<tr id="thermostat-tau"><td data-col="Key"><code>tau</code></td><td data-col="Type / default">float · <code>0.5</code></td><td data-col="Meaning">Positive relaxation time for either active method.</td></tr>
+<tr id="thermostat-seed"><td data-col="Key"><code>seed</code></td><td data-col="Type / default">integer · <code>42</code></td><td data-col="Meaning">Random seed for <code>velocity_rescaling</code> only.</td></tr>
+</tbody>
+</table>
+</section>
+<section id="barostat">
+<h2>Barostat<a href="#barostat" aria-label="Link to Barostat" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+<p>Omit <code>[barostat]</code> for a fixed box. Set its <code>type</code> to select isotropic pressure coupling. The runner rejects anisotropic coupling and the legacy <code>"parrinello_rahman"</code> option.</p>
+<h3 id="mc-pressure">Monte Carlo pressure control<a href="#mc-pressure" aria-label="Link to Monte Carlo pressure control" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Choose <code>"monte_carlo"</code> for an unconstrained system. Use Langevin BAOAB with positive friction, a Nosé–Hoover chain, or velocity Verlet with stochastic velocity rescaling. Set the same positive target temperature for both controllers.</p>
+<p>Choose <code>"molecular_monte_carlo"</code> for native rigid water only. It requires Langevin BAOAB with positive friction and the same target temperature. Omit explicit topology and extra constrained bonds.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="mc-pressure-target-pressure"><td data-col="Key"><code>target_pressure</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Positive pressure target.</td></tr>
+<tr id="mc-pressure-target-temperature"><td data-col="Key"><code>target_temperature</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Positive temperature used for accepting volume moves.</td></tr>
+<tr id="mc-pressure-max-log-volume"><td data-col="Key"><code>max_log_volume</code></td><td data-col="Type / default">float · <code>0.05</code></td><td data-col="Meaning">Positive bound on the magnitude of a proposed change in log volume.</td></tr>
+<tr id="mc-pressure-interval"><td data-col="Key"><code>interval</code></td><td data-col="Type / default">integer · <code>10</code></td><td data-col="Meaning">Steps between volume proposals, at least 1.</td></tr>
+<tr id="mc-pressure-seed"><td data-col="Key"><code>seed</code></td><td data-col="Type / default">integer · <code>42</code></td><td data-col="Meaning">Random seed for volume proposals and acceptance.</td></tr>
+</tbody>
+</table>
+<h3 id="berendsen-pressure">Berendsen pressure control<a href="#berendsen-pressure" aria-label="Link to Berendsen pressure control" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Use <code>type = "berendsen"</code> for weak coupling during equilibration of an unconstrained system. Use a Monte Carlo method above when you need canonical NPT sampling.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="berendsen-pressure-target-pressure"><td data-col="Key"><code>target_pressure</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Desired pressure in the selected units.</td></tr>
+<tr id="berendsen-pressure-tau"><td data-col="Key"><code>tau</code></td><td data-col="Type / default">float · <code>0.5</code></td><td data-col="Meaning">Positive pressure relaxation time.</td></tr>
+<tr id="berendsen-pressure-compressibility"><td data-col="Key"><code>compressibility</code></td><td data-col="Type / default">float · <code>1.0</code></td><td data-col="Meaning">Positive isothermal compressibility in inverse pressure units.</td></tr>
+<tr id="berendsen-pressure-anisotropic"><td data-col="Key"><code>anisotropic</code></td><td data-col="Type / default">boolean · <code>false</code></td><td data-col="Meaning">Only <code>false</code> is supported.</td></tr>
+</tbody>
+</table>
+<aside>An older <code>parrinello_rahman</code> table can contain required float fields <code>target_pressure</code> and <code>target_temperature</code>, optional <code>tau</code> (0.5) and <code>anisotropic</code> (false). Replace the entire table before running.</aside>
+</section>
+<section id="electrostatics">
+<h2>Electrostatics<a href="#electrostatics" aria-label="Link to Electrostatics" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+<p>Add <code>[electrostatics]</code> to include long-range Coulomb interactions using the charges defined by the structure. Both methods need all three positive numerical parameters.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="electrostatics-method"><td data-col="Key"><code>method</code></td><td data-col="Type / default">string · <code>"ewald"</code></td><td data-col="Meaning">Use <code>"ewald"</code> for direct reciprocal summation or <code>"spme"</code> for a particle-mesh calculation.</td></tr>
+<tr id="electrostatics-kappa"><td data-col="Key"><code>kappa</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Screening parameter in inverse length units.</td></tr>
+<tr id="electrostatics-real-cutoff"><td data-col="Key"><code>real_cutoff</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Real-space cutoff distance. Keep it within half the shortest box edge for a fixed periodic cell.</td></tr>
+<tr id="electrostatics-kspace-cutoff"><td data-col="Key"><code>kspace_cutoff</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Reciprocal-space cutoff in inverse length units. Also controls the mesh resolution for SPME.</td></tr>
+</tbody>
+</table>
+</section>
+<section id="topology">
+<h2>Bonded topology<a href="#topology" aria-label="Link to Bonded topology" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+<nav class="subnav" aria-label="Bonded topology topics"><a href="#bonds">Harmonic bonds</a><a href="#angles">Harmonic angles</a><a href="#dihedrals">Periodic dihedrals</a><a href="#exceptions">Pair exceptions</a></nav><p>The optional <code>[topology]</code> table describes connectivity and pair weights. Each list below starts empty. Use distinct zero-based atom indices within each entry. For 108 atoms, valid indices run from 0 through 107.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="topology-exclude-bonded"><td data-col="Key"><code>exclude_bonded</code></td><td data-col="Type / default">boolean · <code>false</code></td><td data-col="Meaning">Set to <code>true</code> to exclude 1–2, 1–3 and 1–4 pairs by default. With no scale arrays, this also excludes the endpoints of listed angles and dihedrals.</td></tr>
+<tr id="topology-lj-scales"><td data-col="Key"><code>lj_scales</code></td><td data-col="Type / default">float[3] · optional</td><td data-col="Meaning">Nonnegative short-range pair weights for shortest paths of one, two and three bonds. Defaults to all ones, or all zeros when <code>exclude_bonded</code> is true.</td></tr>
+<tr id="topology-coulomb-scales"><td data-col="Key"><code>coulomb_scales</code></td><td data-col="Type / default">float[3] · optional</td><td data-col="Meaning">Equivalent independent weights for electrostatics, with the same defaults.</td></tr>
+</tbody>
+</table>
+<h3 id="bonds">Harmonic bonds<a href="#bonds" aria-label="Link to Harmonic bonds" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Add one <code>[[topology.bonds]]</code> entry per bond. The energy is ½ k(r − r₀)².</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="bonds-atoms"><td data-col="Key"><code>atoms</code></td><td data-col="Type / default">integer[2] · required</td><td data-col="Meaning">Bonded pair. Avoid duplicates. Conflicting definitions fail.</td></tr>
+<tr id="bonds-r0"><td data-col="Key"><code>r0</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Positive equilibrium length.</td></tr>
+<tr id="bonds-k"><td data-col="Key"><code>k</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Nonnegative spring constant in energy per length squared.</td></tr>
+</tbody>
+</table>
+<h3 id="angles">Harmonic angles<a href="#angles" aria-label="Link to Harmonic angles" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Use <code>[[topology.angles]]</code> to add an energy of ½ k(θ − θ₀)².</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="angles-atoms"><td data-col="Key"><code>atoms</code></td><td data-col="Type / default">integer[3] · required</td><td data-col="Meaning">Three atom indices. The middle atom is the vertex.</td></tr>
+<tr id="angles-theta0"><td data-col="Key"><code>theta0</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Equilibrium angle strictly between 0 and π radians.</td></tr>
+<tr id="angles-k"><td data-col="Key"><code>k</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Nonnegative stiffness in energy per radian squared.</td></tr>
+</tbody>
+</table>
+<h3 id="dihedrals">Periodic dihedrals<a href="#dihedrals" aria-label="Link to Periodic dihedrals" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Use <code>[[topology.dihedrals]]</code> for a torsion. Each <code>[[topology.dihedrals.terms]]</code> entry adds k[1 + cos(nφ − δ)] to the energy.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="dihedrals-atoms"><td data-col="Key"><code>atoms</code></td><td data-col="Type / default">integer[4] · required</td><td data-col="Meaning">Ordered atom indices for the torsion.</td></tr>
+<tr id="dihedrals-terms"><td data-col="Key"><code>terms</code></td><td data-col="Type / default">table[] · required</td><td data-col="Meaning">One or more Fourier terms per dihedral.</td></tr>
+<tr id="dihedrals-terms-n"><td data-col="Key"><code>terms.n</code></td><td data-col="Type / default">integer · required</td><td data-col="Meaning">Positive periodicity.</td></tr>
+<tr id="dihedrals-terms-k"><td data-col="Key"><code>terms.k</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Nonnegative amplitude in energy units.</td></tr>
+<tr id="dihedrals-terms-delta"><td data-col="Key"><code>terms.delta</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Phase offset in radians.</td></tr>
+</tbody>
+</table>
+<h3 id="exceptions">Pair exceptions<a href="#exceptions" aria-label="Link to Pair exceptions" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+<p>Each <code>[[topology.exceptions]]</code> entry overrides the graph-derived weights for one pair. Conflicting definitions for an unordered pair fail. Intramolecular water pairs must retain zero weights.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="exceptions-atoms"><td data-col="Key"><code>atoms</code></td><td data-col="Type / default">integer[2] · required</td><td data-col="Meaning">Pair of atom indices, in either order.</td></tr>
+<tr id="exceptions-lj"><td data-col="Key"><code>lj</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Nonnegative short-range pair weight.</td></tr>
+<tr id="exceptions-coulomb"><td data-col="Key"><code>coulomb</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Nonnegative electrostatic weight.</td></tr>
+</tbody>
+</table>
+</section>
+<section id="constraints">
+<h2>Distance constraints<a href="#constraints" aria-label="Link to Distance constraints" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+<p>Add one <code>[[constraints.bonds]]</code> entry per fixed distance. Omitting <code>[constraints]</code> leaves the explicit bond list empty. The solver uses SHAKE for positions and RATTLE for velocities. These constraints are separate from harmonic springs in <a href="#bonds"><code>[[topology.bonds]]</code></a>.</p>
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr id="constraints-atoms"><td data-col="Key"><code>atoms</code></td><td data-col="Type / default">integer[2] · required</td><td data-col="Meaning">Two distinct zero-based atom indices. List each pair only once and keep the constraints independent.</td></tr>
+<tr id="constraints-length"><td data-col="Key"><code>length</code></td><td data-col="Type / default">float · required</td><td data-col="Meaning">Positive distance to maintain throughout the run.</td></tr>
+</tbody>
+</table>
+<aside>Explicit distance constraints cannot be combined with a barostat. For constrained systems, the scalar pressure in the thermodynamic log is diagnostic because it omits constraint impulse stress.</aside>
+</section>
+<nav class="pager" aria-label="More documentation"><a class="previous" href="cli.html"><span>Previous</span>CLI reference</a><a class="next" href="guides.html"><span>Next</span>Workbench examples</a></nav></article>
+</main>
+<dialog id="search-dialog" aria-label="Search documentation">
+ <div class="search-line"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.9"/><path d="m16 16 5 5"/></svg><input id="query" type="search" aria-label="Search documentation" autocomplete="off" spellcheck="false" placeholder="Search commands, parameters and examples" role="combobox" aria-autocomplete="list" aria-controls="matches" aria-expanded="true"><button id="dismiss" aria-label="Close search"><i data-icon="close"></i></button></div>
+ <p id="match-count" role="status"></p>
+ <div role="listbox" aria-label="Results" id="matches"></div>
+</dialog>
+<footer></footer>
+</body>
+</html>

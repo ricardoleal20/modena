@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#100e19"><link rel="icon" href="logo.png">
+<title>Workbench examples · MODENA documentation</title>
+<meta name="author" content="Ricardo Leal">
+<meta name="description" content="Try the first three examples with recorded data in your browser. The last three use the local CLI to run new simulations.">
+<link rel="stylesheet" href="site.css"><link rel="stylesheet" href="docs.css"><script defer src="common.js"></script>
+<script defer src="docs.js"></script>
+</head>
+<body data-page="docs" data-guide="guides">
+<a class="skip" href="#main">Skip to content</a><header id="header"></header>
+<main id="main" class="wrap guide">
+<aside class="sidebar">
+ <div class="side">
+  <div class="navtools">
+   <button type="button" id="contents-toggle" aria-expanded="false" aria-controls="contents"><i data-icon="book"></i>Contents</button>
+   <button type="button" id="open-search" aria-haspopup="dialog" aria-keyshortcuts="/ Control+k Meta+k"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.9"/><path d="m16 16 5 5"/></svg>Search docs<kbd>/</kbd></button>
+  </div>
+  <div id="contents">
+   <nav id="chapters" aria-label="Documentation"><a href="docs.html"><i data-icon="book"></i>Quickstart</a>
+<a href="cli.html"><i data-icon="terminal"></i>CLI reference</a>
+<a href="toml.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>TOML parameters</a>
+<a href="guides.html" aria-current="page"><i data-icon="cube"></i>Workbench examples</a>
+</nav>
+   <div class="over">On this page</div>
+   <nav aria-label="On this page" id="sections"><a href="#track-an-atom">Track and measure</a>
+<a href="#sample-statistics">Temperature statistics</a>
+<a href="#radial-distribution">Radial distribution</a>
+<a href="#live-run">Live controls</a>
+<a href="#compare-ensembles">Compare NVE and NVT</a>
+<a href="#share-a-run">Reports and raw data</a>
+</nav>
+   <a class="repo" href="https://github.com/ricardoleal20/modena/tree/9a4f66e0c35dd0885b7146269a8c30996b6bb9e3"><i data-icon="github"></i>Source · 9a4f66e</a>
+  </div>
+ </div>
+</aside>
+<article><section id="overview"><div class="eyebrow"><span></span>MODENA   /   Hands-on guides</div>
+ <h1>Workbench examples</h1><p class="lede">Try the first three examples with recorded data in your browser. The last three use the local CLI to run new simulations.</p>
+ <figure class="trace">
+ <figcaption><strong>Atom #236 <span>·</span> X position</strong><output id="x-value" for="step">5.0007 σ</output></figcaption>
+ <div class="graph">
+   <div class="scale"><span>5.3</span><span>5.05</span><span>4.8</span></div>
+   <div class="plot">
+    <svg viewbox="0 0 700 140" preserveaspectratio="none" aria-hidden="true">
+     <defs><lineargradient id="fill" x2="0" y2="1"><stop stop-color="#b796ff" stop-opacity=".28"></stop><stop offset="1" stop-color="#b796ff" stop-opacity="0"></stop></lineargradient></defs>
+     <path d="M0 5H700 M0 70H700 M0 135H700" stroke="#544261" stroke-dasharray="3 5"></path>
+     <polygon fill="url(#fill)" points="0,140 0.0,72.91 3.5,67.85 7.0,64.34 10.5,64.18 14.0,66.83 17.5,67.31 21.0,61.39 24.5,54.59 28.0,51.87 31.5,53.51 35.0,57.86 38.5,61.71 42.0,61.79 45.5,60.15 49.0,59.84 52.5,61.68 56.0,65.20 59.5,69.49 63.0,74.45 66.5,80.04 70.0,85.68 73.5,91.01 77.0,95.76 80.5,98.86 84.0,96.70 87.5,85.23 91.0,68.73 94.5,52.70 98.0,39.37 101.5,28.69 105.0,20.23 108.5,15.51 112.0,17.99 115.5,27.02 119.0,37.04 122.5,43.74 126.0,46.95 129.5,50.34 133.0,54.72 136.5,55.25 140.0,47.30 143.5,35.97 147.0,28.61 150.5,26.98 154.0,30.67 157.5,39.86 161.0,53.66 164.5,70.24 168.0,86.73 171.5,101.00 175.0,112.74 178.5,120.49 182.0,120.62 185.5,112.74 189.0,101.90 192.5,94.21 196.0,92.77 199.5,94.11 203.0,94.95 206.5,94.48 210.0,91.81 213.5,84.62 217.0,69.82 220.5,49.77 224.0,31.38 227.5,19.55 231.0,15.01 234.5,17.71 238.0,26.37 241.5,35.06 245.0,41.00 248.5,44.21 252.0,45.09 255.5,45.22 259.0,51.22 262.5,64.94 266.0,80.73 269.5,95.30 273.0,101.66 276.5,99.22 280.0,100.49 283.5,109.21 287.0,117.07 290.5,116.06 294.0,106.67 297.5,94.91 301.0,84.98 304.5,82.13 308.0,87.65 311.5,97.89 315.0,106.80 318.5,111.74 322.0,113.30 325.5,111.45 329.0,105.76 332.5,97.55 336.0,88.78 339.5,84.26 343.0,86.58 346.5,87.98 350.0,82.81 353.5,71.11 357.0,59.45 360.5,60.16 364.0,70.20 367.5,82.69 371.0,96.32 374.5,107.76 378.0,112.64 381.5,110.50 385.0,101.70 388.5,89.48 392.0,76.77 395.5,64.18 399.0,51.66 402.5,40.03 406.0,35.48 409.5,44.34 413.0,61.54 416.5,85.84 420.0,111.85 423.5,125.80 427.0,124.27 430.5,116.62 434.0,109.19 437.5,104.33 441.0,101.42 444.5,97.95 448.0,94.85 451.5,92.69 455.0,90.95 458.5,89.81 462.0,90.26 465.5,92.47 469.0,97.10 472.5,103.31 476.0,104.60 479.5,97.26 483.0,85.70 486.5,75.08 490.0,66.05 493.5,56.76 497.0,46.35 500.5,36.41 504.0,29.37 507.5,25.67 511.0,24.97 514.5,29.13 518.0,40.74 521.5,55.08 525.0,62.03 528.5,61.39 532.0,60.98 535.5,61.43 539.0,57.95 542.5,51.39 546.0,47.07 549.5,46.15 553.0,45.98 556.5,48.32 560.0,55.92 563.5,69.02 567.0,83.63 570.5,95.54 574.0,104.30 577.5,109.16 581.0,107.42 584.5,99.39 588.0,88.96 591.5,82.63 595.0,81.71 598.5,83.00 602.0,84.05 605.5,83.66 609.0,82.10 612.5,80.73 616.0,82.07 619.5,87.53 623.0,93.81 626.5,96.30 630.0,90.54 633.5,77.12 637.0,61.14 640.5,44.43 644.0,28.33 647.5,15.37 651.0,7.16 654.5,6.40 658.0,14.78 661.5,29.17 665.0,45.27 668.5,56.75 672.0,59.73 675.5,58.07 679.0,57.02 682.5,59.05 686.0,62.83 689.5,65.83 693.0,64.78 696.5,57.76 700.0,47.25 700,140"></polygon>
+     <polyline stroke="#c0a1ff" stroke-linejoin="round" stroke-width="2" vector-effect="non-scaling-stroke" fill="none" points="0.0,72.91 3.5,67.85 7.0,64.34 10.5,64.18 14.0,66.83 17.5,67.31 21.0,61.39 24.5,54.59 28.0,51.87 31.5,53.51 35.0,57.86 38.5,61.71 42.0,61.79 45.5,60.15 49.0,59.84 52.5,61.68 56.0,65.20 59.5,69.49 63.0,74.45 66.5,80.04 70.0,85.68 73.5,91.01 77.0,95.76 80.5,98.86 84.0,96.70 87.5,85.23 91.0,68.73 94.5,52.70 98.0,39.37 101.5,28.69 105.0,20.23 108.5,15.51 112.0,17.99 115.5,27.02 119.0,37.04 122.5,43.74 126.0,46.95 129.5,50.34 133.0,54.72 136.5,55.25 140.0,47.30 143.5,35.97 147.0,28.61 150.5,26.98 154.0,30.67 157.5,39.86 161.0,53.66 164.5,70.24 168.0,86.73 171.5,101.00 175.0,112.74 178.5,120.49 182.0,120.62 185.5,112.74 189.0,101.90 192.5,94.21 196.0,92.77 199.5,94.11 203.0,94.95 206.5,94.48 210.0,91.81 213.5,84.62 217.0,69.82 220.5,49.77 224.0,31.38 227.5,19.55 231.0,15.01 234.5,17.71 238.0,26.37 241.5,35.06 245.0,41.00 248.5,44.21 252.0,45.09 255.5,45.22 259.0,51.22 262.5,64.94 266.0,80.73 269.5,95.30 273.0,101.66 276.5,99.22 280.0,100.49 283.5,109.21 287.0,117.07 290.5,116.06 294.0,106.67 297.5,94.91 301.0,84.98 304.5,82.13 308.0,87.65 311.5,97.89 315.0,106.80 318.5,111.74 322.0,113.30 325.5,111.45 329.0,105.76 332.5,97.55 336.0,88.78 339.5,84.26 343.0,86.58 346.5,87.98 350.0,82.81 353.5,71.11 357.0,59.45 360.5,60.16 364.0,70.20 367.5,82.69 371.0,96.32 374.5,107.76 378.0,112.64 381.5,110.50 385.0,101.70 388.5,89.48 392.0,76.77 395.5,64.18 399.0,51.66 402.5,40.03 406.0,35.48 409.5,44.34 413.0,61.54 416.5,85.84 420.0,111.85 423.5,125.80 427.0,124.27 430.5,116.62 434.0,109.19 437.5,104.33 441.0,101.42 444.5,97.95 448.0,94.85 451.5,92.69 455.0,90.95 458.5,89.81 462.0,90.26 465.5,92.47 469.0,97.10 472.5,103.31 476.0,104.60 479.5,97.26 483.0,85.70 486.5,75.08 490.0,66.05 493.5,56.76 497.0,46.35 500.5,36.41 504.0,29.37 507.5,25.67 511.0,24.97 514.5,29.13 518.0,40.74 521.5,55.08 525.0,62.03 528.5,61.39 532.0,60.98 535.5,61.43 539.0,57.95 542.5,51.39 546.0,47.07 549.5,46.15 553.0,45.98 556.5,48.32 560.0,55.92 563.5,69.02 567.0,83.63 570.5,95.54 574.0,104.30 577.5,109.16 581.0,107.42 584.5,99.39 588.0,88.96 591.5,82.63 595.0,81.71 598.5,83.00 602.0,84.05 605.5,83.66 609.0,82.10 612.5,80.73 616.0,82.07 619.5,87.53 623.0,93.81 626.5,96.30 630.0,90.54 633.5,77.12 637.0,61.14 640.5,44.43 644.0,28.33 647.5,15.37 651.0,7.16 654.5,6.40 658.0,14.78 661.5,29.17 665.0,45.27 668.5,56.75 672.0,59.73 675.5,58.07 679.0,57.02 682.5,59.05 686.0,62.83 689.5,65.83 693.0,64.78 696.5,57.76 700.0,47.25"></polyline>
+    </svg>
+    <div class="cursor" style="left:50%"><span style="top:59.151%"></span></div>
+    <input id="step" type="range" min="0" max="2000" step="10" value="1000" aria-label="Simulation step for atom 236" aria-describedby="trace-tip" data-x="[5.0388,5.0582814,5.071773,5.072399,5.062207,5.060339,5.0831323,5.109285,5.119731,5.11343,5.0966835,5.0818734,5.081567,5.087867,5.0890937,5.0819907,5.06845,5.051958,5.0328984,5.0113764,4.9896965,4.969195,4.9509397,4.9389944,4.947326,4.991412,5.054877,5.11652,5.1678033,5.2088995,5.2414193,5.2595634,5.2500243,5.2152996,5.176767,5.1510167,5.1386476,5.125619,5.1087594,5.1067195,5.13731,5.1808934,5.2091923,5.2154665,5.201256,5.165923,5.1128564,5.049058,4.9856634,4.9307694,4.8856287,4.855811,4.855307,4.885627,4.9273086,4.9568987,4.96243,4.9572825,4.9540205,4.9558353,4.966112,4.993761,5.0507092,5.127808,5.1985517,5.244026,5.2614894,5.2511063,5.217816,5.184387,5.161552,5.1491904,5.1458225,5.145291,5.1222386,5.0694785,5.0087256,4.952676,4.928222,4.9376006,4.932725,4.8991923,4.8689694,4.8728323,4.9089727,4.9542003,4.9923754,5.003333,4.9821153,4.9427166,4.908459,4.889447,4.8834777,4.8905606,4.912443,4.9440503,4.977757,4.995159,4.98623,4.980839,5.0007257,5.045735,5.090568,5.0878296,5.049244,5.001208,4.948766,4.904763,4.8860035,4.8942385,4.928069,4.975077,5.0239797,5.072378,5.120549,5.165265,5.1827745,5.1487026,5.0825276,4.9890604,4.889031,4.835384,4.8412633,4.8706937,4.8992805,4.91796,4.9291673,4.9424896,4.9544306,4.962715,4.9694085,4.973798,4.972067,4.963559,4.945757,4.921869,4.916921,4.9451637,4.9895988,5.030447,5.065195,5.1009116,5.1409764,5.1791987,5.206287,5.220514,5.2231817,5.207207,5.1625347,5.10739,5.080671,5.083101,5.084682,5.0829453,5.0963354,5.121588,5.1382,5.1417117,5.142378,5.1334014,5.104168,5.053785,4.997586,4.951781,4.91809,4.8993664,4.906091,4.936965,4.9770646,5.0014167,5.0049477,4.9999843,4.9959445,4.9974427,5.003465,5.008725,5.00359,4.982586,4.958438,4.948857,4.9710026,5.022625,5.0840645,5.148329,5.210273,5.260121,5.2916975,5.294632,5.2623954,5.207034,5.145116,5.1009707,5.0894966,5.0958724,5.0999317,5.0921144,5.0775676,5.0660405,5.0700645,5.0970836,5.13751]">
+    <div class="ticks"><span>0</span><span>500</span><span>1,000</span><span>1,500</span><span>2,000</span></div>
+   </div>
+ </div>
+ <div class="trace-nav"><span id="trace-tip">Drag to select a step</span><a id="inspect" href="workbench.html?step=1000&amp;atom=236&amp;view=analysis&amp;metric=x" target="_blank" rel="noopener">Open step 1,000 in Workbench</a></div>
+</figure></section>
+<section id="track-an-atom">
+  <h2>Track one atom and measure a pair<a href="#track-an-atom" aria-label="Link to Track one atom and measure a pair" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+  <p><a href="workbench.html?step=1000&amp;atom=236&amp;view=scene" target="_blank" rel="noopener">Find atom #236 at step 1,000</a> in the recorded argon simulation.</p>
+  <ol>
+    <li>In <strong>Trajectory</strong>, check that <strong>Selection</strong> shows particle <strong>#236</strong>. Choose <strong>Isolate</strong> and make sure <strong>Show particle trail</strong> is on to see where the atom has been.</li>
+    <li>Choose <strong>Show all</strong>, then <strong>Measure</strong>. Enter <code>57</code> in the particle number field and press <kbd>Tab</kbd> or tap outside the field.</li>
+    <li>Look for <strong>#236 ↔ #57</strong>. The distance at this step is <strong>2.1523 σ</strong>. Open <strong>Analysis</strong> to see how it changes across the trajectory.</li>
+  </ol>
+  <p>Why do the atoms look farther apart? The cell repeats in every direction. <strong>Minimum image</strong> measures the shortest separation across those boundaries. A straight line between the displayed coordinates would give 5.1450 σ.</p>
+  <details><summary>Playback and camera shortcuts<i data-icon="plus"></i></summary>
+    <p>Click inside the viewer, then press <kbd>Space</kbd> to play or pause. Use the left and right arrow keys to move by one recorded frame. Drag to rotate the cell and scroll to zoom. Press <kbd>R</kbd> to reset the camera, <kbd>F</kbd> to show only the particles and <kbd>Esc</kbd> to restore the panels.</p>
+  </details>
+</section>
+
+<section id="sample-statistics">
+  <h2>Calculate temperature statistics<a href="#sample-statistics" aria-label="Link to Calculate temperature statistics" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+  <p><a href="workbench.html?step=1000&amp;view=analysis&amp;metric=temperature" target="_blank" rel="noopener">Open the temperature series</a> and measure the spread over a specific interval.</p>
+  <ol>
+    <li>Under <strong>Statistics</strong>, choose <strong>Range</strong>. Set <strong>From</strong> to <code>1000</code> and <strong>To</strong> to <code>1500</code>, then choose <strong>Apply</strong>.</li>
+    <li>Check for <strong>51 samples</strong>. The report includes both endpoints and records temperature every 10 steps. In reduced units, the mean is <strong>0.43779</strong> and the sample standard deviation is <strong>0.01313</strong>.</li>
+    <li>Choose <strong>Histogram</strong> to see the distribution. Switch back to <strong>Series</strong> and choose <strong>Chart data · CSV</strong> from <strong>Export</strong> to save each measurement. Exporting from the histogram saves bin counts.</li>
+    <li>Open <strong>Export</strong> and choose <strong>Summary and method · JSON</strong> to save the selected interval and statistics. Choose <strong>Range</strong> and then <strong>All</strong> to restore the full series.</li>
+  </ol>
+  <aside><strong>Sample SD</strong> describes the spread of the measurements. Consecutive readings can be correlated, so use a separate uncertainty analysis if you need an error bar for the mean.</aside>
+</section>
+
+<section id="radial-distribution">
+  <h2>Read the radial distribution<a href="#radial-distribution" aria-label="Link to Read the radial distribution" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+  <p><a href="workbench.html?step=0&amp;view=analysis&amp;metric=rdf" target="_blank" rel="noopener">Inspect the initial lattice</a> to see which separations occur most often relative to an ideal gas at the same density.</p>
+  <ol>
+    <li>In <strong>Radial distribution</strong>, find the tallest peak at step 0. Its shell is centered at <strong>1.2037 σ</strong> and contains <strong>1,536 pairs</strong>.</li>
+    <li>Move the frame slider to <strong>101 / 201</strong>, or <a href="workbench.html?step=1000&amp;view=analysis&amp;metric=rdf" target="_blank" rel="noopener">jump to step 1,000</a>. The tallest peak now sits at <strong>1.1477 σ</strong> with <strong>364 pairs</strong> in its shell.</li>
+    <li>Choose <strong>Data</strong> to inspect the bounds, pair counts and <em>g</em>(<em>r</em>) for all 60 shells. Each frame uses every atom, even when you isolate one in the viewer.</li>
+  </ol>
+  <p>These are two snapshots. Workbench computes each curve from the current frame in a fixed periodic cube with 2–800 particles. The peak radius marks the center of a bin.</p>
+</section>
+
+<section id="live-run">
+  <h2>Control a live simulation<a href="#live-run" aria-label="Link to Control a live simulation" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+  <p>To generate new data, <a href="docs.html#install">install the CLI</a> and start a local CPU session. Keep the terminal running.</p>
+  <div class="command" data-label="example for live run"><code>modena workbench</code></div>
+  <ol>
+    <li>In <strong>New simulation</strong>, pick <strong>Argon · NVE</strong>. This preset records more often than the website sample. Check for 256 atoms, 1,800 steps and 451 frames. Choose <strong>Download TOML</strong> to keep these settings.</li>
+    <li>Choose <strong>Run simulation</strong>. Integration starts immediately. Set <strong>Rate</strong> to <strong>10 steps/s</strong> to slow the run without changing the physical time step.</li>
+    <li>Choose <strong>Pause</strong> in the simulation bar, then <strong>Step</strong>. The engine advances once. The timeline records a frame every four steps, so you may see a temporary preview between frames.</li>
+    <li>Choose <strong>Resume</strong> and set <strong>Rate</strong> to <strong>Unlimited</strong>. Drag the timeline back to review earlier frames while the engine runs. Choose <strong>Follow latest</strong> to catch up.</li>
+    <li>After completion, choose <strong>Download report</strong>. Open the HTML file offline and check <strong>Data source</strong> for 451 frames and 901 thermodynamic samples, including step 0.</li>
+  </ol>
+  <aside><strong>Stop</strong> ends the run permanently and keeps the observations so far. Download the report before starting another run or closing the CLI. Keep the private session URL to yourself.</aside>
+</section>
+
+<section id="compare-ensembles">
+  <h2>Compare NVE and NVT<a href="#compare-ensembles" aria-label="Link to Compare NVE and NVT" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+  <p>Use the completed NVE report above as a baseline. Keep the starting lattice, temperature, time step, seed and sampling intervals fixed.</p>
+  <ol>
+    <li>Choose <strong>New simulation</strong> in the local session. Start from <strong>Argon · NVE</strong> again. Under <strong>Dynamics</strong>, change only <strong>Ensemble</strong> to <strong>NVT</strong>. The separate NVT preset would also change the initial temperature and run length.</li>
+    <li>Set <strong>Target temperature</strong> to <code>1.0</code> and <strong>Friction (γ)</strong> to <code>1.0</code>. Leave <strong>Initial temperature</strong> at <code>0.8</code>. Run the simulation and save the second report.</li>
+    <li>Open the reports side by side. In each, choose <strong>Analysis</strong>, then <strong>Temperature</strong> and set <strong>Range</strong> to steps <code>900</code> through <code>1800</code>. Each window contains 451 temperature samples.</li>
+    <li>Compare the means, then select <strong>Total energy</strong>. NVE uses velocity Verlet and should approximately conserve total energy. NVT uses Langevin BAOAB and exchanges energy with a heat bath, so the temperature can fluctuate around its target while total energy changes.</li>
+  </ol>
+</section>
+
+<section id="share-a-run">
+  <h2>Save a report and reopen raw data<a href="#share-a-run" aria-label="Link to Save a report and reopen raw data" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+  <p>Download <a href="argon.toml" download>argon.toml</a> into an empty folder and run these commands there to use the website sample settings. The first command creates a standalone report with the <a href="cli.html#workbench">Workbench CLI</a>. The second runs the simulation separately to write the XYZ trajectory and CSV log.</p>
+  <div class="command plain" data-label="example for share a run"><code>modena workbench -i argon.toml -o argon.html
+modena run -i argon.toml</code></div>
+  <ol>
+    <li>Open <code>argon.html</code> and choose <strong>Open</strong>. Select <code>argon_nve_traj.xyz</code> under <strong>XYZ coordinates</strong> and <code>argon_nve_energy.csv</code> under <strong>CSV log</strong>.</li>
+    <li>Choose <strong>Reduced</strong> for <strong>Units</strong>. Enter <code>6.7184</code> for <strong>Cell length L</strong>, the product of four cells and a lattice constant of 1.6796. Choose <strong>Open files</strong>.</li>
+    <li>Check <strong>Data source</strong> for 201 frames and 201 thermodynamic samples. Select the run name and choose <strong>Restore</strong> to return to the embedded data.</li>
+  </ol>
+  <p>Share the HTML file for interactive playback and the <a href="toml.html">TOML input</a> for reproducibility. To save just one structure, choose <strong>Full frame · XYZ</strong> from <strong>Export</strong>. It includes all particle coordinates and omits velocities and restart state.</p>
+</section>
+<nav class="pager" aria-label="More documentation"><a class="previous" href="toml.html"><span>Previous</span>TOML parameters</a><a class="next" href="workbench.html"><span>Explore</span>Sample report</a></nav></article>
+</main>
+<dialog id="search-dialog" aria-label="Search documentation">
+ <div class="search-line"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.9"/><path d="m16 16 5 5"/></svg><input id="query" type="search" aria-label="Search documentation" autocomplete="off" spellcheck="false" placeholder="Search commands, parameters and examples" role="combobox" aria-autocomplete="list" aria-controls="matches" aria-expanded="true"><button id="dismiss" aria-label="Close search"><i data-icon="close"></i></button></div>
+ <p id="match-count" role="status"></p>
+ <div role="listbox" aria-label="Results" id="matches"></div>
+</dialog>
+<footer></footer>
+</body>
+</html>

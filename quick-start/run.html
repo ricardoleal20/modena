@@ -5,8 +5,8 @@
 <meta name="theme-color" content="#100e19"><link rel="icon" href="../logo.png">
 <title>Run your first simulation · Quickstart · MODENA documentation</title>
 <meta name="author" content="Ricardo Leal">
-<meta name="description" content="Start with 108 argon atoms and run 200 steps in Workbench. The built-in preset needs no TOML file.">
-<link rel="stylesheet" href="../site.css"><link rel="stylesheet" href="../docs.css?v=2"><script defer src="../common.js?v=2"></script>
+<meta name="description" content="The Quick run preset simulates argon without a TOML file.">
+<link rel="stylesheet" href="../site.css?v=3"><link rel="stylesheet" href="../docs.css?v=3"><script defer src="../common.js?v=3"></script>
 <script defer src="../docs.js?v=2"></script>
 </head>
 <body data-page="docs" data-guide="run">
@@ -40,22 +40,22 @@
 </aside>
 <article>
 <section id="overview">
-  <div class="eyebrow"><span></span><a href="./">Quickstart</a> / Step 2 of 3</div>
+  <div class="eyebrow"><a href="./">Quickstart</a> / Step 2 of 3</div>
   <h1>Run your first simulation</h1>
-  <p class="lede">Start with 108 argon atoms and run 200 steps in Workbench. The built-in preset needs no TOML file.</p>
+  <p class="lede">The Quick run preset simulates argon without a TOML file.</p>
 </section>
 <section id="first-run">
    <h2>Launch Workbench<a href="#first-run" aria-label="Link to Launch Workbench" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
-   <p>If you haven’t already, <a href="install.html">install the MODENA CLI</a>. Then run the following command from a terminal.</p>
+   <p>After <a href="install.html">installing the CLI</a>, start Workbench from a terminal.</p>
    <div class="command" data-label="launch command"><code>modena workbench</code></div>
-   <p>Your default browser opens <strong>New simulation</strong>. Keep the terminal running. All simulation work stays on your computer.</p>
+   <p>Workbench opens <strong>New simulation</strong> in your browser. Keep the terminal open while MODENA runs locally.</p>
    <ol class="steps">
     <li>Choose <strong>Quick run · NVE</strong>. The preview shows 108 atoms in a periodic cube. Leave all other settings as they are.</li>
-    <li>Click <strong>Run simulation</strong>. Rust starts immediately. With this preset, every integration step creates one frame and one thermodynamic sample.</li>
-    <li>Wait for <strong>Completed</strong>. Check that the final step is 200 and the timeline has 201 frames, including step 0.</li>
+    <li>Click <strong>Run simulation</strong>. Workbench records one frame and one thermodynamic sample per step.</li>
+    <li>When the status reads <strong>Completed</strong>, check the timeline. It includes the initial frame at step 0.</li>
    </ol>
    <div class="result"><span>Expected result</span><strong>108 atoms</strong><strong>200 steps</strong><strong>201 frames</strong></div>
- <p>Keep this session open to <a href="results.html">inspect and save the results</a>. The following options are for your next run.</p>
+ <p><a href="results.html">Inspect and save the results</a> before starting another run.</p>
  </section>
 <section id="ensembles">
   <h2>Choose an ensemble<a href="#ensembles" aria-label="Link to Choose an ensemble" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>

@@ -26,9 +26,8 @@ svg{display:block;flex:none}
 .mast nav a{display:flex;align-items:center;height:100%;position:relative;gap:9px;color:#bfd0d1}
 .mast nav a[aria-current],.mast nav a:hover{color:white}
 .mast nav [aria-current]::after{content:"";background:var(--mint);height:2px;position:absolute;inset:auto 0 -1px}
-.new{color:#79e8cb;border:1px solid #306155;background:#10332f;font:400 .75rem/1.48 var(--mono);padding:1px 6px;border-radius:5px}
-.github{font-size:.94rem;gap:10px;justify-content:center;font-weight:500;border-radius:8px;border:1px solid #395054;min-height:41px;padding:0 17px}
-.github:hover,.ghost:hover{background:#133035;border-color:#55847a;color:var(--mint)}
+.github{font-size:.94rem;gap:9px;justify-content:center;font-weight:500;min-height:44px}
+.ghost:hover{background:#133035;border-color:#55847a;color:var(--mint)}
 #menu{display:none}
 .hero{position:relative;overflow:clip;background:radial-gradient(ellipse 48% 63% at 72% 44%,#10404394,transparent 93%)}
 .heroBody{display:grid;grid-template-columns:41% 59%;align-items:center;min-height:min(73vh,800px);isolation:isolate}
@@ -83,8 +82,7 @@ p{color:var(--sub);line-height:1.62;text-wrap:pretty}
 .feature,.engine{padding-block:clamp(74px,7.7vw,132px)}
 .feature{background:linear-gradient(110deg,#0d252b,#0a1c21);border-block:1px solid var(--line)}
 .featureGrid{display:grid;grid-template-columns:36% 58%;gap:6%;align-items:center}
-.eyebrow{font:.8125rem var(--mono);letter-spacing:.095em;text-transform:uppercase;color:var(--mint);gap:12px;margin-bottom:20px}
-.eyebrow span{height:1px;width:26px;background:currentColor}
+.eyebrow{font-size:.925rem;color:var(--sub);gap:10px;margin-bottom:20px}
 h2{font-size:clamp(2.5rem,4.4vw,4.8rem);font-weight:470;letter-spacing:-.057em}
 .featureText>p,.engine>div>p{margin-top:20px;font-size:1.06rem}
 .featureText .command{max-width:410px;margin-block:28px 22px}
@@ -181,6 +179,4 @@ a { text-decoration-color:#96768a; }
 .primary:hover { color:#261526; background:#ffdbbe; }
 .viewerhead .info { border-color:#46394d; color:var(--sub); }
 .mast nav a { color:var(--sub); }
-.new { color:var(--mint); border-color:#765051; background:#32202a; }
-.github { border-color:#514157; }
 .github:hover,.mast nav a:hover { color:var(--mint); }

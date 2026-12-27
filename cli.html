@@ -6,8 +6,8 @@
 <title>CLI reference · MODENA documentation</title>
 <meta name="author" content="Ricardo Leal">
 <meta name="description" content="Check an input, run a simulation or open Workbench. Each command below includes its options and a working example.">
-<link rel="stylesheet" href="site.css"><link rel="stylesheet" href="docs.css"><script defer src="common.js"></script>
-<script defer src="docs.js"></script>
+<link rel="stylesheet" href="site.css"><link rel="stylesheet" href="docs.css?v=2"><script defer src="common.js?v=2"></script>
+<script defer src="docs.js?v=2"></script>
 </head>
 <body data-page="docs" data-guide="cli">
 <a class="skip" href="#main">Skip to content</a><header id="header"></header>
@@ -19,7 +19,12 @@
    <button type="button" id="open-search" aria-haspopup="dialog" aria-keyshortcuts="/ Control+k Meta+k"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.9"/><path d="m16 16 5 5"/></svg>Search docs<kbd>/</kbd></button>
   </div>
   <div id="contents">
-   <nav id="chapters" aria-label="Documentation"><a href="docs.html"><i data-icon="book"></i>Quickstart</a>
+   <nav id="chapters" aria-label="Documentation"><a href="quick-start/"><i data-icon="book"></i>Quickstart</a>
+<div class="lessons">
+  <a href="quick-start/install.html">Installation</a>
+  <a href="quick-start/run.html">First simulation</a>
+  <a href="quick-start/results.html">Analysis and export</a>
+</div>
 <a href="cli.html" aria-current="page"><i data-icon="terminal"></i>CLI reference</a>
 <a href="toml.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>TOML parameters</a>
 <a href="guides.html"><i data-icon="cube"></i>Workbench examples</a>
@@ -38,7 +43,7 @@
 </aside>
 <article><section id="overview"><div class="eyebrow"><span></span>MODENA   /   Command line</div>
  <h1>CLI reference</h1><p class="lede">Check an input, run a simulation or open Workbench. Each command below includes its options and a working example.</p>
- <div class="trial"><i data-icon="terminal"></i><div><strong>Follow along.</strong> <a href="argon.toml" download>Download argon.toml</a> and run the examples in its folder. This input uses 256 atoms and 2,000 steps. <a href="docs.html#install">Install the CLI</a> if needed.</div></div></section>
+ <div class="trial"><i data-icon="terminal"></i><div><strong>Follow along.</strong> <a href="argon.toml" download>Download argon.toml</a> and run the examples in its folder. This input uses 256 atoms and 2,000 steps. <a href="quick-start/install.html">Install the CLI</a> if needed.</div></div></section>
 <section id="help">
   <h2>Help and version<a href="#help" aria-label="Link to Help and version" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
   <p>Run <code>modena &lt;command&gt; [options]</code> in a terminal. Use <code>modena help</code> to list commands and <code>modena help &lt;command&gt;</code> for one command’s usage.</p>
@@ -160,7 +165,7 @@ modena provider-info --python "$PWD/.venv-ase/bin/python" --timeout-ms 30000</co
   <p>The command prints a single JSON descriptor with versions, model identity, protocol, units and capabilities. Copy its exact <code>ase_version</code> and <code>model_sha256</code> into <a href="toml.html#ase-emt">the TOML configuration</a> under <code>[model]</code>. Use the same Python executable, <code>type = "ase_emt"</code>, <code>composition = "total"</code> and explicit atomic numbers. Set <code>units = "real"</code> at the top level and specify structure masses.</p>
   <p>The provider supports Al, Ni, Cu, Pd, Ag, Pt and Au in fully periodic, fixed-cell, unconstrained NVE or NVT simulations. If discovery fails, check the interpreter and its packages before increasing the timeout.</p>
 </section>
-<nav class="pager" aria-label="More documentation"><a class="previous" href="docs.html"><span>Previous</span>Quickstart</a><a class="next" href="toml.html"><span>Next</span>TOML parameters</a></nav></article>
+<nav class="pager" aria-label="More documentation"><a class="previous" href="quick-start/results.html"><span>Previous</span>Analyze and export</a><a class="next" href="toml.html"><span>Next</span>TOML parameters</a></nav></article>
 </main>
 <dialog id="search-dialog" aria-label="Search documentation">
  <div class="search-line"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.9"/><path d="m16 16 5 5"/></svg><input id="query" type="search" aria-label="Search documentation" autocomplete="off" spellcheck="false" placeholder="Search commands, parameters and examples" role="combobox" aria-autocomplete="list" aria-controls="matches" aria-expanded="true"><button id="dismiss" aria-label="Close search"><i data-icon="close"></i></button></div>

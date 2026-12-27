@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#100e19"><link rel="icon" href="../logo.png">
+<title>Run your first simulation · Quickstart · MODENA documentation</title>
+<meta name="author" content="Ricardo Leal">
+<meta name="description" content="Start with 108 argon atoms and run 200 steps in Workbench. The built-in preset needs no TOML file.">
+<link rel="stylesheet" href="../site.css"><link rel="stylesheet" href="../docs.css?v=2"><script defer src="../common.js?v=2"></script>
+<script defer src="../docs.js?v=2"></script>
+</head>
+<body data-page="docs" data-guide="run">
+<a class="skip" href="#main">Skip to content</a><header id="header"></header>
+<main id="main" class="wrap guide">
+<aside class="sidebar">
+ <div class="side">
+  <div class="navtools">
+   <button type="button" id="contents-toggle" aria-expanded="false" aria-controls="contents"><i data-icon="book"></i>Contents</button>
+   <button type="button" id="open-search" aria-haspopup="dialog" aria-keyshortcuts="/ Control+k Meta+k"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.9"/><path d="m16 16 5 5"/></svg>Search docs<kbd>/</kbd></button>
+  </div>
+  <div id="contents">
+   <nav id="chapters" aria-label="Documentation"><a href="./"><i data-icon="book"></i>Quickstart</a>
+<div class="lessons">
+  <a href="./install.html">Installation</a>
+  <a href="./run.html" aria-current="page">First simulation</a>
+  <a href="./results.html">Analysis and export</a>
+</div>
+<a href="../cli.html"><i data-icon="terminal"></i>CLI reference</a>
+<a href="../toml.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>TOML parameters</a>
+<a href="../guides.html"><i data-icon="cube"></i>Workbench examples</a>
+</nav>
+   <div class="over">On this page</div>
+   <nav aria-label="On this page" id="sections"><a href="#first-run">Launch Workbench</a>
+<a href="#ensembles">NVE or NVT?</a>
+<a href="#batch">Use a TOML file</a>
+</nav>
+   <a class="repo" href="https://github.com/ricardoleal20/modena/tree/9a4f66e0c35dd0885b7146269a8c30996b6bb9e3"><i data-icon="github"></i>Source · 9a4f66e</a>
+  </div>
+ </div>
+</aside>
+<article>
+<section id="overview">
+  <div class="eyebrow"><span></span><a href="./">Quickstart</a> / Step 2 of 3</div>
+  <h1>Run your first simulation</h1>
+  <p class="lede">Start with 108 argon atoms and run 200 steps in Workbench. The built-in preset needs no TOML file.</p>
+</section>
+<section id="first-run">
+   <h2>Launch Workbench<a href="#first-run" aria-label="Link to Launch Workbench" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+   <p>If you haven’t already, <a href="install.html">install the MODENA CLI</a>. Then run the following command from a terminal.</p>
+   <div class="command" data-label="launch command"><code>modena workbench</code></div>
+   <p>Your default browser opens <strong>New simulation</strong>. Keep the terminal running. All simulation work stays on your computer.</p>
+   <ol class="steps">
+    <li>Choose <strong>Quick run · NVE</strong>. The preview shows 108 atoms in a periodic cube. Leave all other settings as they are.</li>
+    <li>Click <strong>Run simulation</strong>. Rust starts immediately. With this preset, every integration step creates one frame and one thermodynamic sample.</li>
+    <li>Wait for <strong>Completed</strong>. Check that the final step is 200 and the timeline has 201 frames, including step 0.</li>
+   </ol>
+   <div class="result"><span>Expected result</span><strong>108 atoms</strong><strong>200 steps</strong><strong>201 frames</strong></div>
+ <p>Keep this session open to <a href="results.html">inspect and save the results</a>. The following options are for your next run.</p>
+ </section>
+<section id="ensembles">
+  <h2>Choose an ensemble<a href="#ensembles" aria-label="Link to Choose an ensemble" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+  <p>The builder creates periodic FCC argon with a Lennard-Jones potential in reduced units. All presets use a fixed volume. You can change the seed, sampling intervals and physical time step before starting.</p>
+  <div class="comparison">
+   <div><b>NVE</b><h3 id="ensembles-watch-energy-conservation">Watch energy conservation</h3><p>Velocity Verlet evolves the system without a thermostat. Temperature can fluctuate. Inspect total energy over time for drift.</p></div>
+   <div><b>NVT</b><h3 id="ensembles-set-a-target-temperature">Set a target temperature</h3><p>Langevin BAOAB couples the system to a heat bath. Set the target temperature and friction. Expect fluctuations around equilibrium.</p></div>
+  </div>
+  <p>For other supported structures, models or restarts, load a <a href="../toml.html">TOML file</a>. See the <a href="https://github.com/ricardoleal20/modena/blob/main/docs/VALIDATED_SCOPE.md">validation scope</a> before interpreting results.</p>
+ </section>
+<section id="batch">
+  <h2>Use the CLI with a TOML file<a href="#batch" aria-label="Link to Use the CLI with a TOML file" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+  <p><a href="../argon.toml" download>Download the website sample</a> and open a terminal in the folder containing <code>argon.toml</code>. You can also save your own input with <strong>Download TOML</strong> in the builder. This sample uses 256 atoms and 2,000 steps. See <a href="results.html#trajectory">how to read its charts</a>.</p>
+  <h3 id="batch-validate-and-open">Validate and open<a href="#batch-validate-and-open" aria-label="Link to Validate and open" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+  <div class="command plain" data-label="validate and open commands"><code>modena check -i argon.toml
+modena workbench -i argon.toml</code></div>
+  <p>Open the private URL printed in the terminal. A file-based session waits for <strong>Start</strong>. Stop the CLI before running the next command in the same terminal.</p>
+  <h3 id="batch-create-an-offline-report">Create an offline report<a href="#batch-create-an-offline-report" aria-label="Link to Create an offline report" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h3>
+  <div class="command" data-label="report command"><code>modena workbench -i argon.toml -o run.html</code></div>
+  <p>Open <code>run.html</code> in a browser. Choose a new filename for each report. Workbench disables configured output writers. To write the trajectory and energy log instead, run <code>modena run -i argon.toml</code> with the downloaded input.</p><p>See the <a href="../cli.html">CLI reference</a> for all flags and the <a href="../toml.html#run">run parameters</a> for output paths and recording intervals.</p>
+ </section>
+<nav class="pager" aria-label="More documentation">
+  <a class="previous" href="install.html"><span>Previous</span>Install MODENA</a>
+  <a class="next" href="results.html"><span>Next</span>Analyze and export</a>
+</nav>
+</article>
+</main>
+<dialog id="search-dialog" aria-label="Search documentation">
+ <div class="search-line"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.9"/><path d="m16 16 5 5"/></svg><input id="query" type="search" aria-label="Search documentation" autocomplete="off" spellcheck="false" placeholder="Search commands, parameters and examples" role="combobox" aria-autocomplete="list" aria-controls="matches" aria-expanded="true"><button id="dismiss" aria-label="Close search"><i data-icon="close"></i></button></div>
+ <p id="match-count" role="status"></p>
+ <div role="listbox" aria-label="Results" id="matches"></div>
+</dialog>
+<footer></footer>
+</body>
+</html>

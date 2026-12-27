@@ -6,8 +6,8 @@
 <title>Workbench examples · MODENA documentation</title>
 <meta name="author" content="Ricardo Leal">
 <meta name="description" content="Try the first three examples with recorded data in your browser. The last three use the local CLI to run new simulations.">
-<link rel="stylesheet" href="site.css"><link rel="stylesheet" href="docs.css"><script defer src="common.js"></script>
-<script defer src="docs.js"></script>
+<link rel="stylesheet" href="site.css"><link rel="stylesheet" href="docs.css?v=2"><script defer src="common.js?v=2"></script>
+<script defer src="docs.js?v=2"></script>
 </head>
 <body data-page="docs" data-guide="guides">
 <a class="skip" href="#main">Skip to content</a><header id="header"></header>
@@ -19,7 +19,12 @@
    <button type="button" id="open-search" aria-haspopup="dialog" aria-keyshortcuts="/ Control+k Meta+k"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.9"/><path d="m16 16 5 5"/></svg>Search docs<kbd>/</kbd></button>
   </div>
   <div id="contents">
-   <nav id="chapters" aria-label="Documentation"><a href="docs.html"><i data-icon="book"></i>Quickstart</a>
+   <nav id="chapters" aria-label="Documentation"><a href="quick-start/"><i data-icon="book"></i>Quickstart</a>
+<div class="lessons">
+  <a href="quick-start/install.html">Installation</a>
+  <a href="quick-start/run.html">First simulation</a>
+  <a href="quick-start/results.html">Analysis and export</a>
+</div>
 <a href="cli.html"><i data-icon="terminal"></i>CLI reference</a>
 <a href="toml.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>TOML parameters</a>
 <a href="guides.html" aria-current="page"><i data-icon="cube"></i>Workbench examples</a>
@@ -95,7 +100,7 @@
 
 <section id="live-run">
   <h2>Control a live simulation<a href="#live-run" aria-label="Link to Control a live simulation" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
-  <p>To generate new data, <a href="docs.html#install">install the CLI</a> and start a local CPU session. Keep the terminal running.</p>
+  <p>To generate new data, <a href="quick-start/install.html">install the CLI</a> and start a local CPU session. Keep the terminal running.</p>
   <div class="command" data-label="example for live run"><code>modena workbench</code></div>
   <ol>
     <li>In <strong>New simulation</strong>, pick <strong>Argon · NVE</strong>. This preset records more often than the website sample. Check for 256 atoms, 1,800 steps and 451 frames. Choose <strong>Download TOML</strong> to keep these settings.</li>

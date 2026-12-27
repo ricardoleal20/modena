@@ -17,6 +17,7 @@
   });
   let active = -1;
   function track() {
+    if (!targets.length) return;
     let index = targets.findLastIndex(section => section.getBoundingClientRect().top <= 145);
     if (scrollY + innerHeight >= document.documentElement.scrollHeight - 4) index = targets.length - 1;
     if (active === index) return;
@@ -91,7 +92,7 @@
     loading = true;
     partial = false;
     const all = await Promise.all(pages.map(async link => {
-      const page = link.getAttribute("href");
+      const page = link.href;
       try {
         if (link.hasAttribute("aria-current")) return indexPage(document, page);
         const response = await fetch(link.href);

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#100e19"><link rel="icon" href="../logo.png">
+<title>Install MODENA · Quickstart · MODENA documentation</title>
+<meta name="author" content="Ricardo Leal">
+<meta name="description" content="Install the command-line tools and verify that Workbench is available.">
+<link rel="stylesheet" href="../site.css"><link rel="stylesheet" href="../docs.css?v=2"><script defer src="../common.js?v=2"></script>
+<script defer src="../docs.js?v=2"></script>
+</head>
+<body data-page="docs" data-guide="install">
+<a class="skip" href="#main">Skip to content</a><header id="header"></header>
+<main id="main" class="wrap guide">
+<aside class="sidebar">
+ <div class="side">
+  <div class="navtools">
+   <button type="button" id="contents-toggle" aria-expanded="false" aria-controls="contents"><i data-icon="book"></i>Contents</button>
+   <button type="button" id="open-search" aria-haspopup="dialog" aria-keyshortcuts="/ Control+k Meta+k"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.9"/><path d="m16 16 5 5"/></svg>Search docs<kbd>/</kbd></button>
+  </div>
+  <div id="contents">
+   <nav id="chapters" aria-label="Documentation"><a href="./"><i data-icon="book"></i>Quickstart</a>
+<div class="lessons">
+  <a href="./install.html" aria-current="page">Installation</a>
+  <a href="./run.html">First simulation</a>
+  <a href="./results.html">Analysis and export</a>
+</div>
+<a href="../cli.html"><i data-icon="terminal"></i>CLI reference</a>
+<a href="../toml.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h3m4 0h11M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>TOML parameters</a>
+<a href="../guides.html"><i data-icon="cube"></i>Workbench examples</a>
+</nav>
+   <div class="over">On this page</div>
+   <nav aria-label="On this page" id="sections"><a href="#install">Install the CLI</a>
+<a href="#verify">Check the installation</a>
+<a href="#help">Troubleshooting</a>
+</nav>
+   <a class="repo" href="https://github.com/ricardoleal20/modena/tree/9a4f66e0c35dd0885b7146269a8c30996b6bb9e3"><i data-icon="github"></i>Source · 9a4f66e</a>
+  </div>
+ </div>
+</aside>
+<article>
+<section id="overview">
+  <div class="eyebrow"><span></span><a href="./">Quickstart</a> / Step 1 of 3</div>
+  <h1>Install MODENA</h1>
+  <p class="lede">Install the command-line tools and verify that Workbench is available.</p>
+</section>
+<section id="install">
+   <h2>Install the CLI<a href="#install" aria-label="Link to Install the CLI" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+   <p>Install <a href="https://rustup.rs/">Rust 1.90 or newer with Cargo</a> and <a href="https://git-scm.com/downloads">Git</a>. Then run this command once in a terminal. It builds MODENA from <code>main</code> and includes Workbench.</p>
+   <div class="command" data-label="install command"><code>cargo install --locked --git https://github.com/ricardoleal20/modena modena-cli</code></div>
+   <p>Already cloned the current repository? From its root, use <code>cargo install --locked --path crates/modena-cli</code> instead.</p>
+ </section>
+<section id="verify">
+  <h2>Check the installation<a href="#verify" aria-label="Link to Check the installation" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+  <div class="command plain" data-label="verification commands"><code>modena --version
+modena workbench --help</code></div>
+  <p>The first command prints the installed version. The second lists the options for Workbench. If both commands work, you’re ready to <a href="run.html">run your first simulation</a>.</p>
+ </section>
+<section id="help">
+  <h2>Troubleshooting<a href="#help" aria-label="Link to Troubleshooting" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+  <details><summary>The browser did not open<i data-icon="plus"></i></summary><p>Copy the complete private loopback URL printed by the CLI into a browser on the same computer. Use <code>modena workbench --no-open</code> to print the URL without invoking a browser. Keep that URL private.</p></details>
+  <details><summary>My terminal cannot find modena<i data-icon="plus"></i></summary><p>Open a new terminal and run <code>cargo --version</code>. If Cargo is available, check that its binary directory is on your PATH. From the current repository root you can launch directly with <code>cargo run --locked --release --bin modena -- workbench</code>.</p></details>
+  <details><summary>The run exceeds the recording limits<i data-icon="plus"></i></summary><p>Increase <strong>Frame every</strong> or <strong>Log every</strong>, or shorten the run. Workbench accepts up to 5,000 atoms, 100,000 frames, one million recorded particle positions and 150,000 thermodynamic samples.</p></details>
+  <details><summary>Can I start a second simulation?<i data-icon="plus"></i></summary><p>One server runs one simulation at a time. Choose <strong>Return to run</strong> to resume a paused session. Stop it or wait for completion, save the report, then choose <strong>New simulation</strong>.</p></details>
+  <a class="link" href="https://github.com/ricardoleal20/modena/blob/main/crates/modena-cli/workbench/README.md">Workbench technical notes on GitHub</a>
+ </section>
+<nav class="pager" aria-label="More documentation">
+  <a class="previous" href="./"><span>Previous</span>Quickstart</a>
+  <a class="next" href="run.html"><span>Next</span>Run your first simulation</a>
+</nav>
+</article>
+</main>
+<dialog id="search-dialog" aria-label="Search documentation">
+ <div class="search-line"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.9"/><path d="m16 16 5 5"/></svg><input id="query" type="search" aria-label="Search documentation" autocomplete="off" spellcheck="false" placeholder="Search commands, parameters and examples" role="combobox" aria-autocomplete="list" aria-controls="matches" aria-expanded="true"><button id="dismiss" aria-label="Close search"><i data-icon="close"></i></button></div>
+ <p id="match-count" role="status"></p>
+ <div role="listbox" aria-label="Results" id="matches"></div>
+</dialog>
+<footer></footer>
+</body>
+</html>

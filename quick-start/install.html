@@ -5,8 +5,8 @@
 <meta name="theme-color" content="#100e19"><link rel="icon" href="../logo.png">
 <title>Install MODENA · Quickstart · MODENA documentation</title>
 <meta name="author" content="Ricardo Leal">
-<meta name="description" content="Install the command-line tools and verify that Workbench is available.">
-<link rel="stylesheet" href="../site.css"><link rel="stylesheet" href="../docs.css?v=2"><script defer src="../common.js?v=2"></script>
+<meta name="description" content="The MODENA CLI includes Workbench.">
+<link rel="stylesheet" href="../site.css?v=3"><link rel="stylesheet" href="../docs.css?v=3"><script defer src="../common.js?v=3"></script>
 <script defer src="../docs.js?v=2"></script>
 </head>
 <body data-page="docs" data-guide="install">
@@ -30,7 +30,7 @@
 <a href="../guides.html"><i data-icon="cube"></i>Workbench examples</a>
 </nav>
    <div class="over">On this page</div>
-   <nav aria-label="On this page" id="sections"><a href="#install">Install the CLI</a>
+   <nav aria-label="On this page" id="sections"><a href="#install">Build with Cargo</a>
 <a href="#verify">Check the installation</a>
 <a href="#help">Troubleshooting</a>
 </nav>
@@ -40,21 +40,21 @@
 </aside>
 <article>
 <section id="overview">
-  <div class="eyebrow"><span></span><a href="./">Quickstart</a> / Step 1 of 3</div>
+  <div class="eyebrow"><a href="./">Quickstart</a> / Step 1 of 3</div>
   <h1>Install MODENA</h1>
-  <p class="lede">Install the command-line tools and verify that Workbench is available.</p>
+  <p class="lede">The MODENA CLI includes Workbench.</p>
 </section>
 <section id="install">
-   <h2>Install the CLI<a href="#install" aria-label="Link to Install the CLI" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
-   <p>Install <a href="https://rustup.rs/">Rust 1.90 or newer with Cargo</a> and <a href="https://git-scm.com/downloads">Git</a>. Then run this command once in a terminal. It builds MODENA from <code>main</code> and includes Workbench.</p>
+   <h2>Build with Cargo<a href="#install" aria-label="Link to Build with Cargo" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
+   <p>You’ll need <a href="https://rustup.rs/">Rust 1.90 or newer with Cargo</a> and <a href="https://git-scm.com/downloads">Git</a>. This command builds MODENA from <code>main</code>.</p>
    <div class="command" data-label="install command"><code>cargo install --locked --git https://github.com/ricardoleal20/modena modena-cli</code></div>
-   <p>Already cloned the current repository? From its root, use <code>cargo install --locked --path crates/modena-cli</code> instead.</p>
+   <p>To build from a local checkout, run <code>cargo install --locked --path crates/modena-cli</code> from the repository root.</p>
  </section>
 <section id="verify">
   <h2>Check the installation<a href="#verify" aria-label="Link to Check the installation" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>
   <div class="command plain" data-label="verification commands"><code>modena --version
 modena workbench --help</code></div>
-  <p>The first command prints the installed version. The second lists the options for Workbench. If both commands work, you’re ready to <a href="run.html">run your first simulation</a>.</p>
+  <p>You should see the MODENA version and a list of Workbench options. Then <a href="run.html">run your first simulation</a>.</p>
  </section>
 <section id="help">
   <h2>Troubleshooting<a href="#help" aria-label="Link to Troubleshooting" class="anchor"><svg width="20" height="20" viewbox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 15 6-6M7 10l-2 2a5 5 0 1 0 7 7l2-2m-4-10 2-2a5 5 0 1 1 7 7l-2 2"></path></svg></a></h2>

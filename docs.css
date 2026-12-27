@@ -15,10 +15,10 @@
 #open-search kbd {font:.875rem var(--mono);background:#2b2336;color:var(--sub);border:1px solid var(--edge);margin-left:auto;padding:0 6px}
 #contents-toggle {display:none}
 #chapters {display:grid;margin:21px 0 26px;gap:3px}
-#chapters a {padding:10px 12px;border-radius:7px;font-weight:470;letter-spacing:-.01em}
+#chapters a {padding:10px 12px;border-radius:0 5px 5px 0;font-weight:470;letter-spacing:-.01em}
 #chapters a:not([aria-current]) svg {color:var(--muted)}
-#chapters a[aria-current] {color:var(--mint);background:linear-gradient(95deg,#39232f,#251c2d)}
-.over,.pager span {color:var(--muted);font: .81rem/1.6 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+#chapters a[aria-current] {color:var(--mint);background:#27202d;box-shadow:inset 2px 0 currentColor}
+.over,.pager span {color:var(--muted);font-size:.9rem;font-weight:500;line-height:1.55}
 .over {margin:0 0 12px 12px}
 #sections {margin-left:12px;border-left:1px solid var(--edge)}
 #sections a {font-size:.922rem;color:#beb4cf;padding:7px 8px 7px 17px;margin-left:-1px;border-left:2px solid transparent}
@@ -45,15 +45,14 @@
 .guide article a:not(.pager a) {color:var(--mint)}
 .guide article a:hover {text-decoration-color:var(--mint)}
 .guide article strong {color:var(--paper);font-weight:560}
-.trial {display:flex;align-items:start;gap:14px;padding:17px 22px;margin-top:25px;color:#eee8f6;border-radius:10px;border:1px solid #49384f;background:#211929}
-.trial svg {color:var(--mint);margin-top:3px}
 .guide article aside {border-left:2px solid #bb92e4;padding:13px 20px;margin:22px 0;background:#1c1726;color:#d8cee7;font-size:1rem;border-radius:0 7px 7px 0}
-.guide .command {margin:18px 0;font-size:.94rem;background:#201829;border-color:#48374e;color:#eee8f6}
-.guide :is(p,li,dd,aside) code,kbd {font:.89em/1.6 var(--mono);color:#eadffd;background:#2a2237;border-radius:5px;padding:2px 6px}
+.guide .command {margin:18px 0;font-size:.94rem;background:#191622;border-color:#393246;color:#eee8f6}
+.guide :is(p,li,dd,aside) code,kbd {font:.91em/1.6 var(--mono);color:#e0cbff}
+kbd {border:1px solid var(--edge);border-radius:4px;padding:1px 5px}
 .guide a code {color:var(--mint)}
 @media(min-width:1250px) { .guide .command[data-label="install command"] {font-size:.9rem} }
-.guide .copy {color:var(--mint);background:#32273b;border-color:#4e4057}
-.guide .copy:hover {background:#4e3758}
+.guide .copy {color:var(--mint);background:transparent;border-color:transparent}
+.guide .copy:hover {background:#30283b}
 .guide .copyStatus {color:var(--base)}
 .guide li {margin-block:11px;padding-left:6px}
 .guide li::marker {color:var(--mint)}
@@ -95,7 +94,7 @@ tr:target {background:#352337;box-shadow:-2px 0 var(--mint)}
 .pager a {display:grid;gap:6px;color:var(--mint);font-weight:510;text-decoration:none}
 .pager .next {margin-left:auto;text-align:right}
 .pager a:hover {text-decoration:underline}
-.trace {margin-top:26px;padding:19px 24px 16px;border:1px solid #483951;background:linear-gradient(113deg,#211a30,#191423);border-radius:12px}
+.trace {margin-top:26px;padding:19px 24px 16px;border:1px solid var(--edge);background:var(--panel);border-radius:8px}
 .trace figcaption,.trace-nav {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .trace figcaption span {color:#ae95c5;margin-inline:6px}
 .trace output,.scale,.ticks {font:.89rem var(--mono);color:var(--mint)}
@@ -159,7 +158,6 @@ body:has(dialog[open]) {overflow:hidden}
  .anchor {position:static;padding:0 0 0 7px;opacity:.58}
  .guide h1 {font-size:clamp(2.6rem,8vw,3.6rem)}
  .guide .eyebrow {margin-bottom:14px}
- .trial {padding:15px;gap:10px}
  .guide .command {font-size:.875rem;padding-left:13px;padding-right:46px}
  .guide p,.guide li,.guide article aside {font-size:1rem}
  .guide section+section {margin-top:36px;padding-top:33px}
@@ -187,7 +185,7 @@ body:has(dialog[open]) {overflow:hidden}
  #chapters {grid-template-columns:1fr}#chapters a {min-height:39px;padding-block:6px}
  .guide h1 {font-size:clamp(2.125rem,10vw,2.65rem)}
  .guide h2 {font-size:1.8rem}
- .guide .eyebrow {font-size:.75rem}
+ .guide .eyebrow {font-size:.875rem}
  .ticks span:nth-child(even) {display:none}
  .guide .command {font-size:.855rem}
 }
@@ -226,7 +224,7 @@ body:has(dialog[open]) {overflow:hidden}
   text-decoration:none;
 }
 .guide-path a+a {border-top:1px solid var(--edge)}
-.lesson-number {font:1rem var(--mono);color:var(--mint);align-self:start;padding-top:6px}
+.lesson-number {font:1rem var(--mono);color:var(--mint);align-self:start;padding-top:10px}
 .lesson-copy {display:grid;gap:6px;color:var(--sub);line-height:1.55}
 .guide .lesson-copy strong {font:500 clamp(1.4rem,2.13vw,1.88rem)/1.15 DM,sans-serif;letter-spacing:-.033em}
 .guide-path a:is(:hover,:focus-visible) {background:#1c1726}
@@ -234,8 +232,7 @@ body:has(dialog[open]) {overflow:hidden}
 .guide-path svg {width:100%;max-width:164px;justify-self:end}
 .guide-path+.sample-link {margin-top:25px;font-size:1rem}
 @media(prefers-reduced-motion:no-preference) {
-  .guide-path svg {transition:transform .22s ease-out}
-  .guide-path a:is(:hover,:focus-visible) svg {transform:scale(1.06)}
+  .guide-path a {transition:background-color .16s}
 }
 @media(max-width:800px) {
   #chapters {grid-template-columns:1fr}

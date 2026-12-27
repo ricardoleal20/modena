@@ -388,6 +388,7 @@ impl GpuPairForceModel {
                     // returns `None` — the same graceful-CPU-fallback path as
                     // a missing adapter.
                     required_limits: wgpu::Limits::default(),
+                    default_queue: Default::default(),
                     experimental_features: Default::default(),
                     memory_hints: Default::default(),
                     trace: wgpu::Trace::default(),
